@@ -142,7 +142,10 @@ enum class MessageSource(val tag: String, val label: String) {
     OCR_AUTO("OCR_AUTO", "Auto Kerjakan Aksesibilitas"),
     CROP_SCAN("CROP_SCAN", "Crop Area Scan"),
     TRANSLATOR("TRANSLATOR", "Translator"),
-    GALLERY_VISION("GALLERY_VISION", "Galeri Gambar");
+    GALLERY_VISION("GALLERY_VISION", "Galeri Gambar"),
+    CLIPBOARD("CLIPBOARD", "Smart Clipboard"),
+    QUICK_NOTE("QUICK_NOTE", "Quick Notes"),
+    DOCUMENT_READER("DOCUMENT_READER", "AI Document Reader");
 
     companion object {
         fun fromTag(tag: String?): MessageSource =
@@ -150,16 +153,29 @@ enum class MessageSource(val tag: String, val label: String) {
     }
 }
 
-enum class FloatingTool(val label: String) {
-    AI_CHAT("AI Chat"),
-    AUTO_SOLVE("Auto Kerjakan"),
-    CROP_SCAN("Crop Scan"),
-    OPEN_AI("Buka AI"),
-    TRANSLATOR("Translator"),
-    GALLERY("Gallery"),
-    BROWSER("Browser"),
-    CUSTOMIZE("Bubble"),
-    SETTINGS("Settings")
+enum class FloatingTool(val label: String, val shortDesc: String) {
+    AI_CHAT("AI Chat", "Percakapan AI tersinkron"),
+    AUTO_SOLVE("Auto Kerjakan", "Scan soal Aksesibilitas"),
+    CROP_SCAN("Crop Scan", "Pilih area layar OCR"),
+    SMART_CLIPBOARD("Clipboard", "Asisten clipboard pintar"),
+    QUICK_NOTES("Notes", "Catatan & checklist cepat"),
+    CALCULATOR("Kalkulator", "Kalkulator ilmiah mengambang"),
+    DOCUMENT_READER("Dokumen AI", "Baca & ringkas PDF/DOCX/TXT"),
+    APP_LAUNCHER("Launcher", "Pintasan aplikasi cepat"),
+    OPEN_AI("Buka AI", "Web ChatGPT/Gemini/Claude"),
+    TRANSLATOR("Translator", "Terjemahan multi-bahasa"),
+    GALLERY("Gallery", "Galeri & analisis foto"),
+    BROWSER("Browser", "WebView aman bawaan"),
+    GESTURE_CONTROL("Gestur", "Kontrol ketuk & geser bubble"),
+    THEME_STUDIO("Theme Studio", "Kustomisasi tema liquid glass"),
+    QUICK_TOOLS("Atur Alat", "Kelola urutan alat panel"),
+    CUSTOMIZE("Bubble", "12 desain & ukuran bubble"),
+    SETTINGS("Settings", "Pengaturan AI, privasi & keamanan");
+
+    companion object {
+        fun fromName(raw: String?): FloatingTool? =
+            entries.firstOrNull { it.name == raw }
+    }
 }
 
 enum class AiContextAction(val label: String, val instructionPrefix: String) {
@@ -168,6 +184,9 @@ enum class AiContextAction(val label: String, val instructionPrefix: String) {
     SIMPLIFY("Sederhanakan", "Sederhanakan penjelasan konten berikut menjadi poin-poin ringkas:"),
     SUMMARIZE("Ringkas", "Buat ringkasan terstruktur dari konten berikut:"),
     TRANSLATE("Terjemahkan", "Terjemahkan teks berikut ke Bahasa Indonesia secara alami dan akurat:"),
+    REWRITE("Tulis Ulang", "Tulis ulang teks berikut agar lebih rapi, jelas, dan profesional:"),
+    ORGANIZE("Rapikan", "Susun dan kelompokkan poin-poin berikut menjadi struktur yang rapi:"),
+    STUDY_NOTES("Catatan Belajar", "Ubah materi berikut menjadi catatan belajar dengan poin penting dan ringkasan:"),
     STEP_BY_STEP("Langkah demi Langkah", "Berikan penyelesaian langkah demi langkah yang edukatif dan mudah diikuti untuk soal berikut:")
 }
 
@@ -184,7 +203,12 @@ data class AppSettings(
     val customApiKey: String = "",
     val customBaseUrl: String = "",
     val ocrIntervalSeconds: Int = 3,
-    val appLanguage: String = "id"
+    val appLanguage: String = "id",
+    val clipboardConsentGranted: Boolean = false,
+    val themeConfig: CustomThemeConfig = CustomThemeConfig(),
+    val gestureConfig: GestureControlConfig = GestureControlConfig(),
+    val quickToolsConfig: QuickToolsConfig = QuickToolsConfig(),
+    val biometricEnabled: Boolean = false
 )
 
 data class ChatConversation(

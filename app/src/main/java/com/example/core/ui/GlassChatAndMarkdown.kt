@@ -51,11 +51,14 @@ import com.example.core.theme.GlassBorderBright
 import com.example.core.theme.GlassBorderSubtle
 import com.example.core.theme.GlassWhiteLow
 import com.example.core.theme.JetBrainsMonoFamily
+import com.example.core.theme.LocalLiquidThemeConfig
 import com.example.core.theme.MidnightBlack
-import com.example.core.theme.NeonBlue
 import com.example.core.theme.ObsidianSurface
 import com.example.core.theme.PureWhite
 import com.example.core.theme.SoftGray
+import com.example.core.theme.accentColor
+import com.example.core.theme.primaryColor
+import com.example.core.theme.secondaryColor
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageSource
 
@@ -65,23 +68,34 @@ fun GlassFloatingPanel(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val alpha = (opacityPercent / 100f).coerceIn(0.10f, 1f)
+    val theme = LocalLiquidThemeConfig.current
+    val primaryGlow = theme.primaryColor()
+    val accentGlow = theme.accentColor()
+    val alpha = ((opacityPercent / 100f) * theme.glassOpacity).coerceIn(0.14f, 0.98f)
     val shape = RoundedCornerShape(26.dp)
 
     Column(
         modifier = modifier
             .shadow(
-                elevation = 20.dp,
+                elevation = (theme.shadowStrength * 1.6f).coerceIn(2f, 28f).dp,
                 shape = shape,
-                ambientColor = ElectricPurple.copy(alpha = 0.35f),
-                spotColor = CyanAccent.copy(alpha = 0.35f)
+                ambientColor = primaryGlow.copy(alpha = 0.35f),
+                spotColor = accentGlow.copy(alpha = 0.35f)
             )
             .clip(shape)
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        MidnightBlack.copy(alpha = (0.94f * alpha).coerceIn(0.2f, 0.96f)),
-                        DeepNavy.copy(alpha = (0.90f * alpha).coerceIn(0.2f, 0.94f))
+                        MidnightBlack.copy(alpha = (0.94f * alpha).coerceIn(0.24f, 0.96f)),
+                        DeepNavy.copy(alpha = (0.90f * alpha).coerceIn(0.22f, 0.94f))
+                    )
+                )
+            )
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = (theme.reflectionIntensity * 0.25f).coerceIn(0.01f, 0.14f)),
+                        Color.Transparent
                     )
                 )
             )
@@ -89,9 +103,9 @@ fun GlassFloatingPanel(
                 width = 1.2.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        ElectricPurple.copy(alpha = 0.7f),
-                        CyanAccent.copy(alpha = 0.6f),
-                        GlassBorderBright.copy(alpha = 0.4f)
+                        primaryGlow.copy(alpha = (0.85f * theme.borderBrightness).coerceIn(0.2f, 0.95f)),
+                        accentGlow.copy(alpha = (0.75f * theme.borderBrightness).coerceIn(0.2f, 0.95f)),
+                        GlassBorderBright.copy(alpha = (0.45f * theme.borderBrightness).coerceIn(0.15f, 0.8f))
                     )
                 ),
                 shape = shape
@@ -108,6 +122,10 @@ fun GlassChatBubble(
     onRegenerate: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalLiquidThemeConfig.current
+    val primaryGlow = theme.primaryColor()
+    val secondaryGlow = theme.secondaryColor()
+    val accentGlow = theme.accentColor()
     val isUser = message.role == "user"
     val bubbleShape = RoundedCornerShape(
         topStart = 20.dp,
@@ -123,14 +141,14 @@ fun GlassChatBubble(
         if (isUser && message.source != MessageSource.USER_INPUT) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = CyanAccent.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.4f)),
+                color = accentGlow.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, accentGlow.copy(alpha = 0.4f)),
                 modifier = Modifier.padding(bottom = 4.dp)
             ) {
                 Text(
                     text = "Sumber: ${message.source.label}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = CyanAccent,
+                    color = accentGlow,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
@@ -144,22 +162,22 @@ fun GlassChatBubble(
                     if (isUser) {
                         Brush.linearGradient(
                             listOf(
-                                ElectricPurple.copy(alpha = 0.45f),
-                                NeonBlue.copy(alpha = 0.35f)
+                                primaryGlow.copy(alpha = 0.45f),
+                                secondaryGlow.copy(alpha = 0.35f)
                             )
                         )
                     } else {
                         Brush.verticalGradient(
                             listOf(
-                                ObsidianSurface.copy(alpha = 0.88f),
-                                DeepNavy.copy(alpha = 0.82f)
+                                ObsidianSurface.copy(alpha = (0.90f * theme.glassOpacity).coerceIn(0.45f, 0.95f)),
+                                DeepNavy.copy(alpha = (0.84f * theme.glassOpacity).coerceIn(0.4f, 0.92f))
                             )
                         )
                     }
                 )
                 .border(
                     width = 1.dp,
-                    color = if (isUser) ElectricPurple.copy(alpha = 0.55f) else GlassBorderSubtle,
+                    color = if (isUser) primaryGlow.copy(alpha = 0.55f) else GlassBorderSubtle.copy(alpha = theme.borderBrightness.coerceIn(0.2f, 0.8f)),
                     shape = bubbleShape
                 )
                 .padding(horizontal = 14.dp, vertical = 10.dp)

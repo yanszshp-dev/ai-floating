@@ -62,7 +62,10 @@ import com.example.presentation.chat.MainChatScreen
 import com.example.presentation.dashboard.DashboardScreen
 import com.example.presentation.settings.AboutDeveloperScreen
 import com.example.presentation.settings.BubbleCustomizationScreen
+import com.example.presentation.settings.GestureControlScreen
+import com.example.presentation.settings.QuickToolsManagerScreen
 import com.example.presentation.settings.SettingsScreen
+import com.example.presentation.settings.ThemeStudioScreen
 import com.example.presentation.tools.ToolsHubScreen
 import kotlinx.serialization.Serializable
 
@@ -85,6 +88,15 @@ sealed interface AppRoute {
 
     @Serializable
     data object Settings : AppRoute
+
+    @Serializable
+    data object ThemeStudio : AppRoute
+
+    @Serializable
+    data object GestureControl : AppRoute
+
+    @Serializable
+    data object QuickTools : AppRoute
 
     @Serializable
     data object AboutDeveloper : AppRoute
@@ -249,6 +261,9 @@ fun AppNavigation(container: AppContainer) {
                                             }
                                         },
                                         onOpenBubbleCustomization = { navigateTopLevel("bubble") },
+                                        onOpenThemeStudio = { navController.navigate(AppRoute.ThemeStudio) },
+                                        onOpenGestureControl = { navController.navigate(AppRoute.GestureControl) },
+                                        onOpenQuickTools = { navController.navigate(AppRoute.QuickTools) },
                                         onOpenSettings = { navController.navigate(AppRoute.Settings) }
                                     )
                                 }
@@ -281,7 +296,10 @@ fun AppNavigation(container: AppContainer) {
                                 composable<AppRoute.BubbleCustom> {
                                     BubbleCustomizationScreen(
                                         container = container,
-                                        settings = settings
+                                        settings = settings,
+                                        onOpenThemeStudio = { navController.navigate(AppRoute.ThemeStudio) },
+                                        onOpenGestureControl = { navController.navigate(AppRoute.GestureControl) },
+                                        onOpenQuickTools = { navController.navigate(AppRoute.QuickTools) }
                                     )
                                 }
 
@@ -299,8 +317,35 @@ fun AppNavigation(container: AppContainer) {
                                         settings = settings,
                                         onBack = { navController.popBackStack() },
                                         onOpenProfile = { navController.navigate(AppRoute.Profile) },
+                                        onOpenThemeStudio = { navController.navigate(AppRoute.ThemeStudio) },
+                                        onOpenGestureControl = { navController.navigate(AppRoute.GestureControl) },
+                                        onOpenQuickTools = { navController.navigate(AppRoute.QuickTools) },
                                         onOpenAbout = { navController.navigate(AppRoute.AboutDeveloper) },
                                         onSignOutComplete = {}
+                                    )
+                                }
+
+                                composable<AppRoute.ThemeStudio> {
+                                    ThemeStudioScreen(
+                                        container = container,
+                                        settings = settings,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
+
+                                composable<AppRoute.GestureControl> {
+                                    GestureControlScreen(
+                                        container = container,
+                                        settings = settings,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
+
+                                composable<AppRoute.QuickTools> {
+                                    QuickToolsManagerScreen(
+                                        container = container,
+                                        settings = settings,
+                                        onBack = { navController.popBackStack() }
                                     )
                                 }
 

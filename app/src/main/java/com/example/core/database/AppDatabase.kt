@@ -11,9 +11,14 @@ import androidx.room.RoomDatabase
         ConversationEntity::class,
         ChatMessageEntity::class,
         ScanEntity::class,
-        TranslationEntity::class
+        TranslationEntity::class,
+        ClipboardEntryEntity::class,
+        QuickNoteEntity::class,
+        CalculationHistoryEntity::class,
+        DocumentCacheEntity::class,
+        PinnedAppEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -21,6 +26,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun scanDao(): ScanDao
     abstract fun translationDao(): TranslationDao
+    abstract fun clipboardDao(): ClipboardDao
+    abstract fun quickNoteDao(): QuickNoteDao
+    abstract fun calculatorDao(): CalculatorDao
+    abstract fun documentDao(): DocumentDao
+    abstract fun pinnedAppDao(): PinnedAppDao
 
     companion object {
         @Volatile

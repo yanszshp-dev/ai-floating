@@ -2,6 +2,7 @@ package com.example.domain.repository
 
 import com.example.core.database.LocalUserDao
 import com.example.core.database.LocalUserEntity
+import com.example.core.security.BiometricAuthManager
 import com.example.data.preferences.SettingsDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +82,8 @@ object PasswordHasher {
 
 class LocalAuthRepository(
     private val localUserDao: LocalUserDao,
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    private val biometricAuthManager: BiometricAuthManager
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -95,9 +97,14 @@ class LocalAuthRepository(
         scope.launch {
             val savedId = settingsDataStore.loggedInUserIdFlow.first()
             if (!savedId.isNullOrBlank()) {
-                val exists = localUserDao.findById(savedId) != null
-                _currentUserId.value = if (exists) savedId else null
-                if (!exists) settingsDataStore.setLoggedInUserId(null)
+                val user = localUserDao.findById(savedId)
+                if (user != null) {
+                    _currentUserId.value = savedId
+                    biometricAuthManager.invalidateIfPasswordChanged(user.userId, user.passwordChangedAtMillis)
+                } else {
+                    _currentUserId.value = null
+                    settingsDataStore.setLoggedInUserId(null)
+                }
             }
             _sessionInitialized.value = true
         }
@@ -160,7 +167,8 @@ class LocalAuthRepository(
             securityQuestion = cleanQuestion.take(140),
             securityAnswerHash = answerHash,
             createdAtMillis = now,
-            updatedAtMillis = now
+            updatedAtMillis = now,
+            passwordChangedAtMillis = now
         )
 
         localUserDao.insertUser(user)
@@ -186,10 +194,49 @@ class LocalAuthRepository(
             return@withContext Result.failure(IllegalStateException("Password salah. Periksa kembali password Anda."))
         }
 
+        biometricAuthManager.invalidateIfPasswordChanged(user.userId, user.passwordChangedAtMillis)
         _currentUserId.value = user.userId
         settingsDataStore.setLoggedInUserId(if (rememberSession) user.userId else null)
         Result.success(user)
     }
+
+    suspend fun verifyCurrentPassword(userId: String, password: String): Result<LocalUserEntity> =
+        withContext(Dispatchers.Default) {
+            if (password.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Password wajib diisi untuk verifikasi."))
+            }
+            val user = localUserDao.findById(userId)
+                ?: return@withContext Result.failure(IllegalStateException("Akun tidak ditemukan."))
+            val valid = PasswordHasher.verifySecret(password, user.passwordSalt, user.passwordHash)
+            if (!valid) {
+                return@withContext Result.failure(IllegalStateException("Password konfirmasi salah."))
+            }
+            Result.success(user)
+        }
+
+    suspend fun loginWithBiometricUnlock(rememberSession: Boolean = true): Result<LocalUserEntity> =
+        withContext(Dispatchers.IO) {
+            val payload = biometricAuthManager.getUnlockPayload()
+                ?: return@withContext Result.failure(IllegalStateException("Token sidik jari tidak tersedia. Masuk secara manual."))
+            val user = localUserDao.findById(payload.userId)
+                ?: run {
+                    biometricAuthManager.clearEnrollment()
+                    settingsDataStore.setBiometricEnabledFlag(false)
+                    return@withContext Result.failure(IllegalStateException("Akun tidak ditemukan."))
+                }
+
+            if (user.passwordChangedAtMillis != payload.passwordVersionMillis) {
+                biometricAuthManager.clearEnrollment()
+                settingsDataStore.setBiometricEnabledFlag(false)
+                return@withContext Result.failure(
+                    IllegalStateException("Password akun telah berubah. Silakan masuk manual dan aktifkan ulang sidik jari.")
+                )
+            }
+
+            _currentUserId.value = user.userId
+            settingsDataStore.setLoggedInUserId(if (rememberSession) user.userId else null)
+            Result.success(user)
+        }
 
     suspend fun getSecurityQuestion(username: String): Result<String> = withContext(Dispatchers.IO) {
         val clean = username.trim().lowercase()
@@ -226,10 +273,39 @@ class LocalAuthRepository(
             return@withContext Result.failure(IllegalArgumentException("Konfirmasi password baru tidak cocok."))
         }
 
+        val now = System.currentTimeMillis()
         val newSalt = PasswordHasher.generateSaltBase64()
         val newHash = PasswordHasher.hashSecret(newPassword, newSalt)
         val newAnswerHash = PasswordHasher.hashSecret(securityAnswer.trim().lowercase(), newSalt)
-        localUserDao.updatePassword(user.userId, newSalt, newHash, newAnswerHash, System.currentTimeMillis())
+        localUserDao.updatePassword(user.userId, newSalt, newHash, newAnswerHash, now, now)
+        biometricAuthManager.clearEnrollment()
+        settingsDataStore.setBiometricEnabledFlag(false)
+        Result.success(Unit)
+    }
+
+    suspend fun changePassword(
+        userId: String,
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String
+    ): Result<Unit> = withContext(Dispatchers.Default) {
+        val user = localUserDao.findById(userId)
+            ?: return@withContext Result.failure(IllegalStateException("Akun tidak ditemukan."))
+        if (!PasswordHasher.verifySecret(currentPassword, user.passwordSalt, user.passwordHash)) {
+            return@withContext Result.failure(IllegalStateException("Password saat ini salah."))
+        }
+        if (newPassword.length < 6) {
+            return@withContext Result.failure(IllegalArgumentException("Password baru minimal 6 karakter."))
+        }
+        if (newPassword != confirmPassword) {
+            return@withContext Result.failure(IllegalArgumentException("Konfirmasi password baru tidak cocok."))
+        }
+        val now = System.currentTimeMillis()
+        val newSalt = PasswordHasher.generateSaltBase64()
+        val newHash = PasswordHasher.hashSecret(newPassword, newSalt)
+        localUserDao.updatePassword(user.userId, newSalt, newHash, user.securityAnswerHash, now, now)
+        biometricAuthManager.clearEnrollment()
+        settingsDataStore.setBiometricEnabledFlag(false)
         Result.success(Unit)
     }
 
@@ -247,7 +323,11 @@ class LocalAuthRepository(
         return Result.success(Unit)
     }
 
-    suspend fun logout() {
+    suspend fun logout(keepBiometricEnabled: Boolean) {
+        if (!keepBiometricEnabled) {
+            biometricAuthManager.clearEnrollment()
+            settingsDataStore.setBiometricEnabledFlag(false)
+        }
         _currentUserId.value = null
         settingsDataStore.setLoggedInUserId(null)
     }

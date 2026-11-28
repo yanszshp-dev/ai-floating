@@ -35,11 +35,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Psychology
@@ -108,6 +113,11 @@ private enum class ToolsSection(
     val icon: ImageVector
 ) {
     AUTO_SOLVE("auto_solve", "Auto Scan", Icons.Rounded.Psychology),
+    CLIPBOARD("clipboard", "Clipboard", Icons.Rounded.ContentPaste),
+    NOTES("notes", "Quick Notes", Icons.Rounded.EditNote),
+    CALCULATOR("calculator", "Kalkulator", Icons.Rounded.Calculate),
+    DOCUMENTS("documents", "Dokumen AI", Icons.Rounded.Description),
+    LAUNCHER("launcher", "Launcher", Icons.Rounded.Apps),
     OPEN_AI("open_ai", "Buka AI", Icons.Rounded.Public),
     TRANSLATOR("translator", "Translator", Icons.Rounded.Translate),
     GALLERY("gallery", "Gallery", Icons.Rounded.PhotoLibrary),
@@ -142,6 +152,16 @@ fun ToolsHubScreen(
 
     LaunchedEffect(initialTab) {
         activeSection = ToolsSection.fromKey(initialTab)
+    }
+
+    fun sendToAiChatAndNavigate(text: String, source: MessageSource, action: AiContextAction) {
+        container.chatRepository.sendMessage(
+            promptText = action.instructionPrefix,
+            source = source,
+            sourceContext = text,
+            settings = settings
+        )
+        onNavigateToChat()
     }
 
     fun launchAccessibilityScan(startCrop: Boolean) {
@@ -212,13 +232,12 @@ fun ToolsHubScreen(
             color = PureWhite
         )
         Text(
-            text = "OCR Layar, AI Eksternal, Translator, Galeri Vision, dan Browser",
+            text = "OCR, Smart Clipboard, Notes, Kalkulator, Dokumen AI, Launcher & Browser",
             style = MaterialTheme.typography.bodySmall,
             color = CyanAccent
         )
         Spacer(Modifier.height(10.dp))
 
-        // Section selector chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -260,11 +279,7 @@ fun ToolsHubScreen(
                     ) {
                         item {
                             LiquidGlassCard(highlightBorder = true, contentPadding = PaddingValues(14.dp)) {
-                                Text(
-                                    text = "Crop Area Scan Cepat",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = PureWhite
-                                )
+                                Text("Crop Area Scan Cepat", style = MaterialTheme.typography.titleMedium, color = PureWhite)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = "Pilih area layar mana saja untuk membaca teks lewat Layanan Aksesibilitas (tanpa transmisi layar) lalu Google Search, Tanya AI, atau Penjelasan.",
@@ -299,13 +314,7 @@ fun ToolsHubScreen(
                                     onStop = { container.autoSolveController.stopScanning() },
                                     onResetCache = { container.autoSolveController.resetFingerprintCache() },
                                     onAskAiExplanation = { extracted ->
-                                        container.chatRepository.sendMessage(
-                                            promptText = AiContextAction.STEP_BY_STEP.instructionPrefix,
-                                            source = MessageSource.OCR_AUTO,
-                                            sourceContext = extracted,
-                                            settings = settings
-                                        )
-                                        onNavigateToChat()
+                                        sendToAiChatAndNavigate(extracted, MessageSource.OCR_AUTO, AiContextAction.STEP_BY_STEP)
                                     }
                                 )
                             }
@@ -343,11 +352,7 @@ fun ToolsHubScreen(
                         if (scans.isEmpty()) {
                             item {
                                 LiquidGlassCard(contentPadding = PaddingValues(14.dp)) {
-                                    Text(
-                                        text = "Belum ada hasil pemindaian tersimpan.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SoftGray
-                                    )
+                                    Text("Belum ada hasil pemindaian tersimpan.", style = MaterialTheme.typography.bodySmall, color = SoftGray)
                                 }
                             }
                         } else {
@@ -364,22 +369,14 @@ fun ToolsHubScreen(
                                             color = CyanAccent
                                         )
                                         IconButton(
-                                            onClick = {
-                                                clipboard.setText(AnnotatedString("${item.extractedText}\n\n${item.aiAnswer}"))
-                                            },
+                                            onClick = { clipboard.setText(AnnotatedString("${item.extractedText}\n\n${item.aiAnswer}")) },
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin hasil scan", tint = SoftGray, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                     Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = item.extractedText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = PureWhite,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Text(item.extractedText, style = MaterialTheme.typography.bodySmall, color = PureWhite, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                     if (item.aiAnswer.isNotBlank()) {
                                         Spacer(Modifier.height(8.dp))
                                         MarkdownText(markdown = item.aiAnswer)
@@ -389,13 +386,11 @@ fun ToolsHubScreen(
                                         text = "Diskusikan di AI Chat",
                                         icon = Icons.Rounded.AutoAwesome,
                                         onClick = {
-                                            container.chatRepository.sendMessage(
-                                                promptText = AiContextAction.EXPLAIN.instructionPrefix,
-                                                source = if (item.scanType == "CROP_SCAN") MessageSource.CROP_SCAN else MessageSource.OCR_AUTO,
-                                                sourceContext = item.extractedText,
-                                                settings = settings
+                                            sendToAiChatAndNavigate(
+                                                item.extractedText,
+                                                if (item.scanType == "CROP_SCAN") MessageSource.CROP_SCAN else MessageSource.OCR_AUTO,
+                                                AiContextAction.EXPLAIN
                                             )
-                                            onNavigateToChat()
                                         },
                                         isPrimary = false,
                                         modifier = Modifier.fillMaxWidth()
@@ -404,6 +399,43 @@ fun ToolsHubScreen(
                             }
                         }
                     }
+                }
+
+                ToolsSection.CLIPBOARD -> {
+                    SmartClipboardView(
+                        container = container,
+                        settings = settings,
+                        onSendToAiChat = ::sendToAiChatAndNavigate
+                    )
+                }
+
+                ToolsSection.NOTES -> {
+                    QuickNotesView(
+                        container = container,
+                        onSendToAiChat = ::sendToAiChatAndNavigate
+                    )
+                }
+
+                ToolsSection.CALCULATOR -> {
+                    FloatingCalculatorView(
+                        container = container,
+                        defaultCompact = false
+                    )
+                }
+
+                ToolsSection.DOCUMENTS -> {
+                    DocumentReaderView(
+                        container = container,
+                        isFloatingOverlay = false,
+                        onSendToAiChat = ::sendToAiChatAndNavigate
+                    )
+                }
+
+                ToolsSection.LAUNCHER -> {
+                    AppLauncherView(
+                        container = container,
+                        isCompact = false
+                    )
                 }
 
                 ToolsSection.OPEN_AI -> {
@@ -549,7 +581,7 @@ private fun MainGalleryTab(
             }
             Spacer(Modifier.height(10.dp))
             GlassButton(
-                text = "Analisis Gambar dengan Gemini Vision",
+                text = "Analisis Gambar dengan AI Vision",
                 icon = Icons.Rounded.AutoAwesome,
                 onClick = { onAnalyzeWithAi(currentUri) },
                 modifier = Modifier.fillMaxWidth(),
@@ -583,11 +615,7 @@ private fun MainGalleryTab(
 
             if (uris.isEmpty()) {
                 LiquidGlassCard(contentPadding = PaddingValues(16.dp)) {
-                    Text(
-                        text = "Belum ada gambar yang dipilih pada sesi ini.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SoftGray
-                    )
+                    Text("Belum ada gambar yang dipilih pada sesi ini.", style = MaterialTheme.typography.bodySmall, color = SoftGray)
                 }
             } else {
                 LazyVerticalGrid(

@@ -29,12 +29,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BubbleChart
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -43,6 +50,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,7 +71,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -72,11 +79,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.core.database.LocalUserEntity
 import com.example.core.di.AppContainer
 import com.example.core.theme.AmberWarning
-import com.example.core.theme.CrimsonDanger
 import com.example.core.theme.CyanAccent
-import com.example.core.theme.DeepNavy
 import com.example.core.theme.ElectricPurple
 import com.example.core.theme.EmeraldSuccess
 import com.example.core.theme.PureWhite
@@ -85,7 +91,6 @@ import com.example.core.ui.GlassButton
 import com.example.core.ui.GlassDialog
 import com.example.core.ui.LiquidFloatingBubble
 import com.example.core.ui.LiquidGlassCard
-import com.example.core.database.LocalUserEntity
 import com.example.domain.model.AppSettings
 import com.example.domain.model.ChatConversation
 import com.example.domain.model.ScanHistoryItem
@@ -105,6 +110,9 @@ fun DashboardScreen(
     onOpenChat: (String?) -> Unit,
     onOpenTools: (String) -> Unit,
     onOpenBubbleCustomization: () -> Unit,
+    onOpenThemeStudio: () -> Unit = {},
+    onOpenGestureControl: () -> Unit = {},
+    onOpenQuickTools: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -200,7 +208,7 @@ fun DashboardScreen(
             }
         ) {
             Text(
-                text = "Tindakan ini akan langsung menghentikan Floating Service, menutup semua overlay, dan membatalkan pemindaian layar.",
+                text = "Tindakan ini akan langsung menghentikan Floating Service, menutup semua overlay, menghentikan pembacaan dokumen, dan membatalkan pemindaian layar.",
                 style = MaterialTheme.typography.bodySmall,
                 color = SoftGray
             )
@@ -212,7 +220,6 @@ fun DashboardScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header Greeting & Profile
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -281,11 +288,7 @@ fun DashboardScreen(
                                     color = if (serviceStatus.bubbleRunning) EmeraldSuccess else AmberWarning
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = "Pusat Kontrol Bubble",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = PureWhite
-                                )
+                                Text("Pusat Kontrol Bubble", style = MaterialTheme.typography.titleLarge, color = PureWhite)
                                 Text(
                                     text = "Tema: ${settings.bubbleTheme.displayName} • Opasitas ${settings.opacityPercent}%",
                                     style = MaterialTheme.typography.bodySmall,
@@ -337,7 +340,7 @@ fun DashboardScreen(
             }
         }
 
-        // Quick Settings Strip (Incognito + Bubble Theme + Overlay Status)
+        // Quick Incognito Strip
         item {
             LiquidGlassCard(contentPadding = PaddingValues(14.dp)) {
                 Row(
@@ -363,34 +366,34 @@ fun DashboardScreen(
             }
         }
 
-        // Productivity Tools Grid
+        // Full Productivity Tools Grid (Original + All 9 New Features)
         item {
-            Text("Alat Produktivitas", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+            Text("Alat Produktivitas & Studio", style = MaterialTheme.typography.titleMedium, color = PureWhite)
             Spacer(Modifier.height(8.dp))
             val tools = listOf(
                 Triple("AI Chat", Icons.Rounded.AutoAwesome) { onOpenChat(null) },
                 Triple("Auto Kerjakan", Icons.Rounded.Psychology) {
-                    if (!Settings.canDrawOverlays(context)) {
-                        showOverlayExplainDialog = true
-                    } else if (!container.accessibilityScanManager.isAccessibilityReady()) {
-                        showAccessibilityExplainDialog = true
-                    } else {
-                        FloatingBubbleService.startAutoSolve(context)
-                    }
+                    if (!Settings.canDrawOverlays(context)) showOverlayExplainDialog = true
+                    else if (!container.accessibilityScanManager.isAccessibilityReady()) showAccessibilityExplainDialog = true
+                    else FloatingBubbleService.startAutoSolve(context)
                 },
                 Triple("Crop Scan", Icons.Rounded.Crop) {
-                    if (!Settings.canDrawOverlays(context)) {
-                        showOverlayExplainDialog = true
-                    } else if (!container.accessibilityScanManager.isAccessibilityReady()) {
-                        showAccessibilityExplainDialog = true
-                    } else {
-                        FloatingBubbleService.openCropScan(context)
-                    }
+                    if (!Settings.canDrawOverlays(context)) showOverlayExplainDialog = true
+                    else if (!container.accessibilityScanManager.isAccessibilityReady()) showAccessibilityExplainDialog = true
+                    else FloatingBubbleService.openCropScan(context)
                 },
+                Triple("Smart Clipboard", Icons.Rounded.ContentPaste) { onOpenTools("clipboard") },
+                Triple("Quick Notes", Icons.Rounded.EditNote) { onOpenTools("notes") },
+                Triple("Kalkulator", Icons.Rounded.Calculate) { onOpenTools("calculator") },
+                Triple("Dokumen AI", Icons.Rounded.Description) { onOpenTools("documents") },
+                Triple("App Launcher", Icons.Rounded.Apps) { onOpenTools("launcher") },
                 Triple("Buka AI", Icons.Rounded.Public) { onOpenTools("open_ai") },
                 Triple("Translator", Icons.Rounded.Translate) { onOpenTools("translator") },
                 Triple("Gallery", Icons.Rounded.PhotoLibrary) { onOpenTools("gallery") },
                 Triple("Browser", Icons.Rounded.OpenInBrowser) { onOpenTools("browser") },
+                Triple("Theme Studio", Icons.Rounded.Palette) { onOpenThemeStudio() },
+                Triple("Kontrol Gestur", Icons.Rounded.Gesture) { onOpenGestureControl() },
+                Triple("Quick Tools", Icons.Rounded.Tune) { onOpenQuickTools() },
                 Triple("12 Bubble", Icons.Rounded.Style) { onOpenBubbleCustomization() }
             )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

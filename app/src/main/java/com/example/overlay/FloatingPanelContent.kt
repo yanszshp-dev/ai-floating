@@ -38,23 +38,30 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Minimize
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -105,6 +112,14 @@ import com.example.domain.model.AppSettings
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.FloatingTool
 import com.example.domain.model.MessageSource
+import com.example.presentation.settings.GestureControlView
+import com.example.presentation.settings.QuickToolsManagerView
+import com.example.presentation.settings.ThemeStudioView
+import com.example.presentation.tools.AppLauncherView
+import com.example.presentation.tools.DocumentReaderView
+import com.example.presentation.tools.FloatingCalculatorView
+import com.example.presentation.tools.QuickNotesView
+import com.example.presentation.tools.SmartClipboardView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -154,6 +169,28 @@ fun FloatingPanelContent(
 
     var browserUrl by remember { mutableStateOf("https://www.google.com") }
 
+    val quickTools = remember(settings.quickToolsConfig) { settings.quickToolsConfig.validated() }
+    val stripTools = remember(quickTools, activeTool) {
+        val visible = quickTools.visibleToolIds.mapNotNull { FloatingTool.fromName(it) }
+        val pinnedFirst = visible.sortedByDescending { it.name in quickTools.pinnedToolIds }
+        if (activeTool in pinnedFirst) pinnedFirst else (listOf(activeTool) + pinnedFirst)
+    }
+
+    fun selectAndTrack(tool: FloatingTool) {
+        onSelectTool(tool)
+        scope.launch { container.settingsDataStore.recordRecentTool(tool.name) }
+    }
+
+    fun sendToAiAndOpenChat(text: String, source: MessageSource, action: AiContextAction) {
+        container.chatRepository.sendMessage(
+            promptText = action.instructionPrefix,
+            source = source,
+            sourceContext = text,
+            settings = settings
+        )
+        selectAndTrack(FloatingTool.AI_CHAT)
+    }
+
     GlassFloatingPanel(
         opacityPercent = settings.opacityPercent,
         modifier = Modifier.fillMaxSize()
@@ -194,6 +231,14 @@ fun FloatingPanelContent(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { selectAndTrack(FloatingTool.QUICK_TOOLS) }, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = "Atur Quick Tools",
+                        tint = CyanAccent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
                 IconButton(onClick = onToggleExpand, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = if (isExpanded) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
@@ -223,43 +268,53 @@ fun FloatingPanelContent(
 
         Spacer(Modifier.height(8.dp))
 
-        // Horizontal Tool Strip
+        // Horizontal Quick Tools Strip (pinned first, respects compact vs expanded layout)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            FloatingTool.entries.forEach { tool ->
+            stripTools.forEach { tool ->
                 val selected = tool == activeTool
+                val pinned = tool.name in quickTools.pinnedToolIds
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = if (selected) ElectricPurple.copy(alpha = 0.36f) else DeepNavy.copy(alpha = 0.7f),
                     border = BorderStroke(
                         1.dp,
-                        if (selected) CyanAccent else GlassBorderSubtle
+                        when {
+                            selected -> CyanAccent
+                            pinned -> ElectricPurple.copy(alpha = 0.55f)
+                            else -> GlassBorderSubtle
+                        }
                     ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSelectTool(tool) }
+                        .clickable { selectAndTrack(tool) }
                         .testTag("panel_tool_${tool.name}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(
+                            horizontal = if (quickTools.isCompactPanel) 9.dp else 10.dp,
+                            vertical = if (quickTools.isCompactPanel) 6.dp else 7.dp
+                        ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = toolIcon(tool),
                             contentDescription = tool.label,
-                            tint = if (selected) CyanAccent else SoftGray,
+                            tint = if (selected) CyanAccent else if (pinned) PureWhite else SoftGray,
                             modifier = Modifier.size(15.dp)
                         )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = tool.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) PureWhite else SoftGray
-                        )
+                        if (!quickTools.isCompactPanel || selected) {
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = tool.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) PureWhite else SoftGray
+                            )
+                        }
                     }
                 }
             }
@@ -305,13 +360,7 @@ fun FloatingPanelContent(
                         onStop = { container.autoSolveController.stopScanning() },
                         onResetCache = { container.autoSolveController.resetFingerprintCache() },
                         onAskAiExplanation = { extracted ->
-                            container.chatRepository.sendMessage(
-                                promptText = AiContextAction.STEP_BY_STEP.instructionPrefix,
-                                source = MessageSource.OCR_AUTO,
-                                sourceContext = extracted,
-                                settings = settings
-                            )
-                            onSelectTool(FloatingTool.AI_CHAT)
+                            sendToAiAndOpenChat(extracted, MessageSource.OCR_AUTO, AiContextAction.STEP_BY_STEP)
                         }
                     )
                 }
@@ -323,17 +372,49 @@ fun FloatingPanelContent(
                         onLaunchCropOverlay = onRequestCropOverlay,
                         onGoogleSearch = { query ->
                             browserUrl = "https://www.google.com/search?q=${Uri.encode(query)}"
-                            onSelectTool(FloatingTool.BROWSER)
+                            selectAndTrack(FloatingTool.BROWSER)
                         },
                         onSendToAiChat = { text, action ->
-                            container.chatRepository.sendMessage(
-                                promptText = action.instructionPrefix,
-                                source = MessageSource.CROP_SCAN,
-                                sourceContext = text,
-                                settings = settings
-                            )
-                            onSelectTool(FloatingTool.AI_CHAT)
+                            sendToAiAndOpenChat(text, MessageSource.CROP_SCAN, action)
                         }
+                    )
+                }
+
+                FloatingTool.SMART_CLIPBOARD -> {
+                    SmartClipboardView(
+                        container = container,
+                        settings = settings,
+                        onSendToAiChat = ::sendToAiAndOpenChat
+                    )
+                }
+
+                FloatingTool.QUICK_NOTES -> {
+                    QuickNotesView(
+                        container = container,
+                        onSendToAiChat = ::sendToAiAndOpenChat
+                    )
+                }
+
+                FloatingTool.CALCULATOR -> {
+                    FloatingCalculatorView(
+                        container = container,
+                        defaultCompact = quickTools.isCompactPanel
+                    )
+                }
+
+                FloatingTool.DOCUMENT_READER -> {
+                    DocumentReaderView(
+                        container = container,
+                        isFloatingOverlay = true,
+                        onSendToAiChat = ::sendToAiAndOpenChat
+                    )
+                }
+
+                FloatingTool.APP_LAUNCHER -> {
+                    AppLauncherView(
+                        container = container,
+                        isCompact = true,
+                        onLaunchedApp = onMinimize
                     )
                 }
 
@@ -353,7 +434,7 @@ fun FloatingPanelContent(
                                 sourceContext = text,
                                 settings = settings
                             )
-                            onSelectTool(FloatingTool.AI_CHAT)
+                            selectAndTrack(FloatingTool.AI_CHAT)
                         }
                     )
                 }
@@ -373,7 +454,7 @@ fun FloatingPanelContent(
                                         attachedBitmap = bmp,
                                         settings = settings
                                     )
-                                    onSelectTool(FloatingTool.AI_CHAT)
+                                    selectAndTrack(FloatingTool.AI_CHAT)
                                 }
                             }
                         }
@@ -385,6 +466,18 @@ fun FloatingPanelContent(
                         initialUrl = browserUrl,
                         onToggleFullscreen = onToggleExpand
                     )
+                }
+
+                FloatingTool.GESTURE_CONTROL -> {
+                    GestureControlView(container = container, settings = settings)
+                }
+
+                FloatingTool.THEME_STUDIO -> {
+                    ThemeStudioView(container = container, settings = settings)
+                }
+
+                FloatingTool.QUICK_TOOLS -> {
+                    QuickToolsManagerView(container = container, settings = settings)
                 }
 
                 FloatingTool.CUSTOMIZE, FloatingTool.SETTINGS -> {
@@ -676,7 +769,6 @@ suspend fun loadBitmapFromUri(context: android.content.Context, uri: Uri): Bitma
                 @Suppress("DEPRECATION")
                 MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
             }
-            // Scale down to keep inline Gemini payload well under 20MB
             val maxDim = 1280
             if (raw.width > maxDim || raw.height > maxDim) {
                 val ratio = minOf(maxDim.toFloat() / raw.width, maxDim.toFloat() / raw.height)
@@ -691,10 +783,18 @@ private fun toolIcon(tool: FloatingTool): ImageVector = when (tool) {
     FloatingTool.AI_CHAT -> Icons.Rounded.AutoAwesome
     FloatingTool.AUTO_SOLVE -> Icons.Rounded.Psychology
     FloatingTool.CROP_SCAN -> Icons.Rounded.Crop
+    FloatingTool.SMART_CLIPBOARD -> Icons.Rounded.ContentPaste
+    FloatingTool.QUICK_NOTES -> Icons.Rounded.EditNote
+    FloatingTool.CALCULATOR -> Icons.Rounded.Calculate
+    FloatingTool.DOCUMENT_READER -> Icons.Rounded.Description
+    FloatingTool.APP_LAUNCHER -> Icons.Rounded.Apps
     FloatingTool.OPEN_AI -> Icons.Rounded.Public
     FloatingTool.TRANSLATOR -> Icons.Rounded.Translate
     FloatingTool.GALLERY -> Icons.Rounded.PhotoLibrary
     FloatingTool.BROWSER -> Icons.Rounded.OpenInBrowser
+    FloatingTool.GESTURE_CONTROL -> Icons.Rounded.Gesture
+    FloatingTool.THEME_STUDIO -> Icons.Rounded.Palette
+    FloatingTool.QUICK_TOOLS -> Icons.Rounded.Tune
     FloatingTool.CUSTOMIZE -> Icons.Rounded.Style
     FloatingTool.SETTINGS -> Icons.Rounded.Settings
 }

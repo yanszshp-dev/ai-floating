@@ -9,7 +9,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Google Play Policy compliant launcher discovery (no QUERY_ALL_PACKAGES) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
+        android:name=".FloatingBubbleApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -34,6 +43,12 @@
 
         <activity
             android:name=".overlay.PhotoPickerBridgeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.FloatingBubbleAI.Transparent" />
+
+        <activity
+            android:name=".overlay.DocumentPickerBridgeActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.FloatingBubbleAI.Transparent" />

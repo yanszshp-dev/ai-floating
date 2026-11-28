@@ -1,14 +1,22 @@
 package com.example.core.di
 
 import android.content.Context
+import android.net.Uri
 import com.example.R
 import com.example.ai.AiOrchestrator
 import com.example.core.database.AppDatabase
 import com.example.core.network.ExternalAiApiClient
+import com.example.core.security.BiometricAuthManager
 import com.example.data.preferences.SettingsDataStore
+import com.example.domain.document.DocumentParser
 import com.example.domain.model.ServiceStatusState
+import com.example.domain.repository.AppLauncherRepository
+import com.example.domain.repository.CalculatorRepository
 import com.example.domain.repository.ChatRepository
+import com.example.domain.repository.ClipboardRepository
+import com.example.domain.repository.DocumentRepository
 import com.example.domain.repository.LocalAuthRepository
+import com.example.domain.repository.QuickNotesRepository
 import com.example.domain.repository.ScanRepository
 import com.example.domain.repository.TranslatorRepository
 import com.example.domain.repository.UserProfileRepository
@@ -33,10 +41,15 @@ class AppContainer private constructor(context: Context) {
         SettingsDataStore(appContext)
     }
 
+    val biometricAuthManager: BiometricAuthManager by lazy {
+        BiometricAuthManager(appContext)
+    }
+
     val localAuthRepository: LocalAuthRepository by lazy {
         LocalAuthRepository(
             localUserDao = appDatabase.localUserDao(),
-            settingsDataStore = settingsDataStore
+            settingsDataStore = settingsDataStore,
+            biometricAuthManager = biometricAuthManager
         )
     }
 
@@ -85,6 +98,51 @@ class AppContainer private constructor(context: Context) {
         )
     }
 
+    val clipboardRepository: ClipboardRepository by lazy {
+        ClipboardRepository(
+            clipboardDao = appDatabase.clipboardDao(),
+            activeUserIdProvider = { localAuthRepository.currentUserId.value }
+        )
+    }
+
+    val quickNotesRepository: QuickNotesRepository by lazy {
+        QuickNotesRepository(
+            quickNoteDao = appDatabase.quickNoteDao(),
+            activeUserIdProvider = { localAuthRepository.currentUserId.value }
+        )
+    }
+
+    val calculatorRepository: CalculatorRepository by lazy {
+        CalculatorRepository(
+            calculatorDao = appDatabase.calculatorDao(),
+            settingsDataStore = settingsDataStore,
+            activeUserIdProvider = { localAuthRepository.currentUserId.value }
+        )
+    }
+
+    val documentParser: DocumentParser by lazy {
+        DocumentParser(
+            context = appContext,
+            ocrEngine = ocrEngine
+        )
+    }
+
+    val documentRepository: DocumentRepository by lazy {
+        DocumentRepository(
+            documentDao = appDatabase.documentDao(),
+            documentParser = documentParser,
+            activeUserIdProvider = { localAuthRepository.currentUserId.value }
+        )
+    }
+
+    val appLauncherRepository: AppLauncherRepository by lazy {
+        AppLauncherRepository(
+            context = appContext,
+            pinnedAppDao = appDatabase.pinnedAppDao(),
+            activeUserIdProvider = { localAuthRepository.currentUserId.value }
+        )
+    }
+
     val accessibilityScanManager: AccessibilityScanManager by lazy {
         AccessibilityScanManager(appContext)
     }
@@ -100,7 +158,8 @@ class AppContainer private constructor(context: Context) {
     }
 
     val serviceStatus = MutableStateFlow(ServiceStatusState())
-    val pickedGalleryUris = MutableStateFlow<List<android.net.Uri>>(emptyList())
+    val pickedGalleryUris = MutableStateFlow<List<Uri>>(emptyList())
+    val pendingDocumentUri = MutableStateFlow<Uri?>(null)
     val lastCropOcrText = MutableStateFlow("")
     val isCropProcessing = MutableStateFlow(false)
 

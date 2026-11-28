@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -67,11 +68,13 @@ import com.example.core.theme.GlassBorderBright
 import com.example.core.theme.PureWhite
 import com.example.core.ui.LiquidFloatingBubble
 import com.example.domain.model.AppSettings
+import com.example.domain.model.BubbleGestureAction
 import com.example.domain.model.FloatingTool
 import com.example.domain.model.ServiceStatusState
 import com.example.ocr.QuestionDetector
 import com.example.overlay.CropSelectionOverlay
 import com.example.overlay.FloatingPanelContent
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -80,8 +83,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
+@AndroidEntryPoint
 class FloatingBubbleService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -234,8 +240,10 @@ class FloatingBubbleService : Service() {
             val composeView = ComposeView(this@FloatingBubbleService).apply {
                 attachLifecycleOwners(this)
                 setContent {
-                    FloatingBubbleAITheme {
-                        BubbleOverlayComposable()
+                    val settings by container.settingsDataStore.settingsFlow
+                        .collectAsStateWithLifecycle(initialValue = initialSettings)
+                    FloatingBubbleAITheme(themeConfig = settings.themeConfig) {
+                        BubbleOverlayComposable(settings = settings)
                     }
                 }
             }
@@ -254,32 +262,111 @@ class FloatingBubbleService : Service() {
         }
     }
 
+    private fun selectPanelTool(tool: FloatingTool) {
+        activeToolState = tool
+        serviceScope.launch {
+            container.settingsDataStore.recordRecentTool(tool.name)
+        }
+    }
+
+    private fun executeGestureAction(action: BubbleGestureAction, settings: AppSettings) {
+        when (action) {
+            BubbleGestureAction.TOGGLE_PANEL -> {
+                if (panelView != null) {
+                    closePanel()
+                } else {
+                    openPanel()
+                }
+            }
+            BubbleGestureAction.OPEN_AI_CHAT -> {
+                selectPanelTool(FloatingTool.AI_CHAT)
+                openPanel()
+            }
+            BubbleGestureAction.OPEN_QUICK_MENU -> {
+                showBubbleQuickMenu = !showBubbleQuickMenu
+            }
+            BubbleGestureAction.OPEN_GESTURE_SETTINGS -> {
+                selectPanelTool(FloatingTool.GESTURE_CONTROL)
+                openPanel()
+            }
+            BubbleGestureAction.AUTO_SOLVE -> requestAutoSolveFlow()
+            BubbleGestureAction.CROP_SCAN -> requestCropFlow()
+            BubbleGestureAction.OPEN_CLIPBOARD -> {
+                selectPanelTool(FloatingTool.SMART_CLIPBOARD)
+                openPanel()
+            }
+            BubbleGestureAction.OPEN_NOTES -> {
+                selectPanelTool(FloatingTool.QUICK_NOTES)
+                openPanel()
+            }
+            BubbleGestureAction.OPEN_CALCULATOR -> {
+                selectPanelTool(FloatingTool.CALCULATOR)
+                openPanel()
+            }
+            BubbleGestureAction.OPEN_LAUNCHER -> {
+                selectPanelTool(FloatingTool.APP_LAUNCHER)
+                openPanel()
+            }
+            BubbleGestureAction.TOGGLE_INCOGNITO -> {
+                serviceScope.launch {
+                    container.settingsDataStore.setIncognitoMode(!settings.incognitoMode)
+                }
+            }
+            BubbleGestureAction.MINIMIZE_PANEL -> {
+                showBubbleQuickMenu = false
+                closePanel()
+            }
+            BubbleGestureAction.NONE -> Unit
+        }
+    }
+
     @Composable
-    private fun BubbleOverlayComposable() {
-        val settings by container.settingsDataStore.settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings())
+    private fun BubbleOverlayComposable(settings: AppSettings) {
         val autoSolve by container.autoSolveController.state.collectAsStateWithLifecycle()
+        val density = LocalDensity.current
+        val gestureConfig = settings.gestureConfig
+        val swipeThresholdPx = with(density) { gestureConfig.swipeThresholdDp.dp.toPx() }
 
         Column(horizontalAlignment = Alignment.Start) {
             Box(
                 modifier = Modifier
-                    .pointerInput(Unit) {
+                    .pointerInput(gestureConfig) {
                         detectTapGestures(
                             onTap = {
                                 if (showBubbleQuickMenu) {
                                     showBubbleQuickMenu = false
                                 } else {
-                                    openPanel()
+                                    executeGestureAction(gestureConfig.singleTap, settings)
                                 }
                             },
+                            onDoubleTap = {
+                                executeGestureAction(gestureConfig.doubleTap, settings)
+                            },
                             onLongPress = {
-                                showBubbleQuickMenu = !showBubbleQuickMenu
+                                executeGestureAction(gestureConfig.longPress, settings)
                             }
                         )
                     }
-                    .pointerInput(Unit) {
+                    .pointerInput(gestureConfig) {
+                        var startX = 0
+                        var startY = 0
+                        var dragSumX = 0f
+                        var dragSumY = 0f
+                        var dragStartMillis = 0L
+
                         detectDragGestures(
+                            onDragStart = {
+                                val params = bubbleParams
+                                startX = params?.x ?: 0
+                                startY = params?.y ?: 0
+                                dragSumX = 0f
+                                dragSumY = 0f
+                                dragStartMillis = System.currentTimeMillis()
+                            },
                             onDrag = { change, dragAmount ->
                                 change.consume()
+                                dragSumX += dragAmount.x
+                                dragSumY += dragAmount.y
                                 val params = bubbleParams ?: return@detectDragGestures
                                 params.x += dragAmount.x.roundToInt()
                                 params.y += dragAmount.y.roundToInt()
@@ -289,8 +376,25 @@ class FloatingBubbleService : Service() {
                             },
                             onDragEnd = {
                                 val params = bubbleParams ?: return@detectDragGestures
-                                serviceScope.launch {
-                                    container.settingsDataStore.updateBubblePosition(params.x, params.y)
+                                val elapsed = System.currentTimeMillis() - dragStartMillis
+                                val maxDelta = max(abs(dragSumX), abs(dragSumY))
+                                if (elapsed <= 320L && maxDelta >= swipeThresholdPx) {
+                                    // Flick swipe detected: snap bubble back cleanly and trigger swipe action
+                                    params.x = startX
+                                    params.y = startY
+                                    bubbleView?.let { view ->
+                                        runCatching { windowManager.updateViewLayout(view, params) }
+                                    }
+                                    val swipeAction = if (abs(dragSumX) > abs(dragSumY)) {
+                                        if (dragSumX > 0f) gestureConfig.swipeRight else gestureConfig.swipeLeft
+                                    } else {
+                                        if (dragSumY > 0f) gestureConfig.swipeDown else gestureConfig.swipeUp
+                                    }
+                                    executeGestureAction(swipeAction, settings)
+                                } else {
+                                    serviceScope.launch {
+                                        container.settingsDataStore.updateBubblePosition(params.x, params.y)
+                                    }
                                 }
                             }
                         )
@@ -374,11 +478,13 @@ class FloatingBubbleService : Service() {
         val view = ComposeView(this).apply {
             attachLifecycleOwners(this)
             setContent {
-                FloatingBubbleAITheme {
+                val settings by container.settingsDataStore.settingsFlow
+                    .collectAsStateWithLifecycle(initialValue = AppSettings())
+                FloatingBubbleAITheme(themeConfig = settings.themeConfig) {
                     FloatingPanelContent(
                         container = container,
                         activeTool = activeToolState,
-                        onSelectTool = { activeToolState = it },
+                        onSelectTool = { selectPanelTool(it) },
                         isExpanded = isPanelExpanded,
                         onToggleExpand = {
                             isPanelExpanded = !isPanelExpanded
@@ -441,10 +547,10 @@ class FloatingBubbleService : Service() {
     private fun requestAutoSolveFlow() {
         if (container.accessibilityScanManager.isAccessibilityReady()) {
             container.autoSolveController.startScanning()
-            activeToolState = FloatingTool.AUTO_SOLVE
+            selectPanelTool(FloatingTool.AUTO_SOLVE)
             openPanel()
         } else {
-            activeToolState = FloatingTool.AUTO_SOLVE
+            selectPanelTool(FloatingTool.AUTO_SOLVE)
             openPanel()
             container.accessibilityScanManager.openAccessibilitySettings()
         }
@@ -454,7 +560,7 @@ class FloatingBubbleService : Service() {
         if (container.accessibilityScanManager.isAccessibilityReady()) {
             openCropOverlay()
         } else {
-            activeToolState = FloatingTool.CROP_SCAN
+            selectPanelTool(FloatingTool.CROP_SCAN)
             openPanel()
             container.accessibilityScanManager.openAccessibilitySettings()
         }
@@ -476,11 +582,13 @@ class FloatingBubbleService : Service() {
         val view = ComposeView(this).apply {
             attachLifecycleOwners(this)
             setContent {
-                FloatingBubbleAITheme {
+                val settings by container.settingsDataStore.settingsFlow
+                    .collectAsStateWithLifecycle(initialValue = AppSettings())
+                FloatingBubbleAITheme(themeConfig = settings.themeConfig) {
                     CropSelectionOverlay(
                         onCancel = {
                             closeCropOverlay()
-                            activeToolState = FloatingTool.CROP_SCAN
+                            selectPanelTool(FloatingTool.CROP_SCAN)
                             openPanel()
                         },
                         onConfirm = { rect ->
@@ -520,7 +628,7 @@ class FloatingBubbleService : Service() {
                     "Tidak ada teks terbaca di area tersebut. Pastikan Layanan Aksesibilitas aktif."
             }
             container.isCropProcessing.value = false
-            activeToolState = FloatingTool.CROP_SCAN
+            selectPanelTool(FloatingTool.CROP_SCAN)
             openPanel()
         }
     }
@@ -534,6 +642,7 @@ class FloatingBubbleService : Service() {
     private fun performEmergencyStop() {
         container.autoSolveController.stopScanning()
         container.chatRepository.stopGeneration()
+        container.documentRepository.cancelParsing()
         closeCropOverlay()
         closePanel()
         removeViewSafely(bubbleView)

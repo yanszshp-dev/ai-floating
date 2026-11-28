@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,12 +34,16 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +53,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,9 +70,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.di.AppContainer
 import com.example.core.theme.AmberWarning
+import com.example.core.theme.CrimsonGlow
 import com.example.core.theme.CyanAccent
 import com.example.core.theme.DeepNavy
 import com.example.core.theme.ElectricPurple
@@ -86,6 +93,7 @@ import com.example.core.ui.LiquidGlassBackground
 import com.example.core.ui.LiquidGlassCard
 import com.example.domain.model.AiProvider
 import com.example.domain.model.AppSettings
+import com.example.domain.model.BiometricHardwareStatus
 import com.example.domain.model.BubbleTheme
 import com.example.domain.model.SupportedAiModels
 import com.example.service.FloatingBubbleService
@@ -94,7 +102,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun BubbleCustomizationScreen(
     container: AppContainer,
-    settings: AppSettings
+    settings: AppSettings,
+    onOpenThemeStudio: () -> Unit = {},
+    onOpenGestureControl: () -> Unit = {},
+    onOpenQuickTools: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -129,8 +140,48 @@ fun BubbleCustomizationScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("Kustomisasi Bubble", style = MaterialTheme.typography.headlineMedium, color = PureWhite)
-            Text("12 tema animasi liquid glass, ukuran, transparansi, dan mode incognito", style = MaterialTheme.typography.bodySmall, color = CyanAccent)
+            Text("Kustomisasi Bubble & Studio", style = MaterialTheme.typography.headlineMedium, color = PureWhite)
+            Text("12 tema animasi liquid glass, Theme Studio, kontrol gestur, dan alat cepat", style = MaterialTheme.typography.bodySmall, color = CyanAccent)
+        }
+
+        // Shortcuts to Theme Studio, Gesture Control & Quick Tools
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LiquidGlassCard(
+                    highlightBorder = true,
+                    onClick = onOpenThemeStudio,
+                    contentPadding = PaddingValues(12.dp),
+                    modifier = Modifier.weight(1f).testTag("bubble_open_theme_studio")
+                ) {
+                    Icon(Icons.Rounded.Palette, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text("Theme Studio", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                    Text("Warna & Blur", style = MaterialTheme.typography.labelSmall, color = SoftGray)
+                }
+                LiquidGlassCard(
+                    onClick = onOpenGestureControl,
+                    contentPadding = PaddingValues(12.dp),
+                    modifier = Modifier.weight(1f).testTag("bubble_open_gestures")
+                ) {
+                    Icon(Icons.Rounded.Gesture, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text("Gestur", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                    Text("Tap & Swipe", style = MaterialTheme.typography.labelSmall, color = SoftGray)
+                }
+                LiquidGlassCard(
+                    onClick = onOpenQuickTools,
+                    contentPadding = PaddingValues(12.dp),
+                    modifier = Modifier.weight(1f).testTag("bubble_open_quick_tools")
+                ) {
+                    Icon(Icons.Rounded.Tune, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text("Quick Tools", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                    Text("Urutan Panel", style = MaterialTheme.typography.labelSmall, color = SoftGray)
+                }
+            }
         }
 
         // Live Preview Card
@@ -319,11 +370,22 @@ fun SettingsScreen(
     settings: AppSettings,
     onBack: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenThemeStudio: () -> Unit = {},
+    onOpenGestureControl: () -> Unit = {},
+    onOpenQuickTools: () -> Unit = {},
     onOpenAbout: () -> Unit,
     onSignOutComplete: () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = context as? FragmentActivity
     val scope = rememberCoroutineScope()
+
+    val currentUserId by container.localAuthRepository.currentUserId.collectAsStateWithLifecycle()
+    val biometricSummary by container.biometricAuthManager.stateSummary.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        container.biometricAuthManager.refreshState()
+    }
 
     var showCredentialDialog by remember { mutableStateOf(false) }
     var baseUrlInput by remember(settings.customBaseUrl, settings.activeProvider) {
@@ -332,6 +394,128 @@ fun SettingsScreen(
     var apiKeyInput by remember(settings.customApiKey) { mutableStateOf(settings.customApiKey) }
     var customModelInput by remember(settings.activeModel) { mutableStateOf(settings.activeModel) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
+
+    // Biometric Enable Dialog State (Requires one-time password + BiometricPrompt)
+    var showBiometricEnableDialog by remember { mutableStateOf(false) }
+    var bioConfirmPassword by remember { mutableStateOf("") }
+    var bioDialogError by remember { mutableStateOf<String?>(null) }
+
+    // Logout choice dialog when fingerprint is active
+    var showLogoutChoiceDialog by remember { mutableStateOf(false) }
+
+    fun performLogout(keepBiometric: Boolean) {
+        FloatingBubbleService.emergencyStop(context)
+        scope.launch {
+            if (!keepBiometric) {
+                container.chatRepository.clearAllUserData()
+                container.settingsDataStore.clearAllUserCredentials()
+            }
+            container.localAuthRepository.logout(keepBiometricEnabled = keepBiometric)
+            onSignOutComplete()
+        }
+    }
+
+    if (showLogoutChoiceDialog) {
+        GlassDialog(
+            onDismissRequest = { showLogoutChoiceDialog = false },
+            title = "Keluar Akun (Logout)",
+            confirmText = "Tetap Aktifkan Sidik Jari",
+            onConfirm = {
+                showLogoutChoiceDialog = false
+                performLogout(keepBiometric = true)
+            },
+            dismissText = "Batal"
+        ) {
+            Text(
+                text = "Login sidik jari sedang aktif untuk akun ini. Pilih cara keluar Anda:",
+                style = MaterialTheme.typography.bodySmall,
+                color = SoftGray
+            )
+            Spacer(Modifier.height(10.dp))
+            GlassButton(
+                text = "Hapus Semua Data Login & Keluar",
+                icon = Icons.Rounded.DeleteSweep,
+                isDanger = true,
+                onClick = {
+                    showLogoutChoiceDialog = false
+                    performLogout(keepBiometric = false)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "logout_wipe_all_btn"
+            )
+        }
+    }
+
+    if (showBiometricEnableDialog) {
+        GlassDialog(
+            onDismissRequest = {
+                showBiometricEnableDialog = false
+                bioConfirmPassword = ""
+                bioDialogError = null
+            },
+            title = "Aktifkan Login Sidik Jari",
+            confirmText = "Verifikasi & Lanjut",
+            onConfirm = {
+                val uid = currentUserId
+                if (uid.isNullOrBlank()) {
+                    bioDialogError = "Sesi pengguna tidak ditemukan."
+                    return@GlassDialog
+                }
+                if (activity == null) {
+                    bioDialogError = "FragmentActivity dibutuhkan untuk BiometricPrompt."
+                    return@GlassDialog
+                }
+                scope.launch {
+                    val verify = container.localAuthRepository.verifyCurrentPassword(uid, bioConfirmPassword)
+                    verify.onFailure { err ->
+                        bioDialogError = err.message ?: "Password konfirmasi salah."
+                    }.onSuccess { verifiedUser ->
+                        showBiometricEnableDialog = false
+                        bioConfirmPassword = ""
+                        bioDialogError = null
+                        container.biometricAuthManager.authenticate(
+                            activity = activity,
+                            title = "Verifikasi Sidik Jari",
+                            subtitle = "Konfirmasi biometrik untuk @${verifiedUser.username}",
+                            negativeButtonText = "Batal",
+                            onSuccess = {
+                                scope.launch {
+                                    container.biometricAuthManager.enrollUnlockToken(
+                                        userId = verifiedUser.userId,
+                                        username = verifiedUser.username,
+                                        passwordVersionMillis = verifiedUser.passwordChangedAtMillis
+                                    )
+                                    container.settingsDataStore.setBiometricEnabledFlag(true)
+                                    feedbackMessage = "Login Sidik Jari aktif menggunakan Android Keystore!"
+                                }
+                            },
+                            onFallbackToPassword = { reason ->
+                                feedbackMessage = reason
+                            }
+                        )
+                    }
+                }
+            }
+        ) {
+            Text(
+                text = "Masukkan password akun Anda satu kali untuk memvalidasi aktivasi login sidik jari. Password mentah tidak pernah disimpan.",
+                style = MaterialTheme.typography.bodySmall,
+                color = SoftGray
+            )
+            Spacer(Modifier.height(10.dp))
+            GlassTextField(
+                value = bioConfirmPassword,
+                onValueChange = { bioConfirmPassword = it },
+                label = "Konfirmasi Password Akun",
+                visualTransformation = PasswordVisualTransformation(),
+                testTag = "biometric_enable_password_input"
+            )
+            if (bioDialogError != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(bioDialogError!!, style = MaterialTheme.typography.bodySmall, color = CrimsonGlow)
+            }
+        }
+    }
 
     if (showCredentialDialog) {
         GlassDialog(
@@ -407,9 +591,150 @@ fun SettingsScreen(
                 }
             }
 
-            // AI Provider & Model
+            // Fingerprint / Biometric Login Security Settings (Feature 2)
             item {
                 LiquidGlassCard(highlightBorder = true, contentPadding = PaddingValues(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = CyanAccent)
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Keamanan & Login Sidik Jari", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+                            Text(
+                                text = biometricSummary.statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (biometricSummary.isBiometricEnabled) EmeraldSuccess else CyanAccent
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(biometricSummary.detailMessage, style = MaterialTheme.typography.bodySmall, color = SoftGray)
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Login dengan Sidik Jari", style = MaterialTheme.typography.titleSmall, color = PureWhite)
+                        Switch(
+                            checked = biometricSummary.isBiometricEnabled,
+                            onCheckedChange = { wantEnable ->
+                                if (wantEnable) {
+                                    val status = container.biometricAuthManager.checkHardwareSecurity()
+                                    if (status == BiometricHardwareStatus.READY) {
+                                        bioDialogError = null
+                                        bioConfirmPassword = ""
+                                        showBiometricEnableDialog = true
+                                    } else {
+                                        container.biometricAuthManager.refreshState()
+                                        feedbackMessage = container.biometricAuthManager.stateSummary.value.detailMessage
+                                    }
+                                } else {
+                                    scope.launch {
+                                        container.biometricAuthManager.clearEnrollment()
+                                        container.settingsDataStore.setBiometricEnabledFlag(false)
+                                        feedbackMessage = "Login sidik jari dinonaktifkan."
+                                    }
+                                }
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = CyanAccent, checkedTrackColor = ElectricPurple),
+                            modifier = Modifier.testTag("settings_biometric_switch")
+                        )
+                    }
+
+                    if (biometricSummary.hardwareStatus == BiometricHardwareStatus.NONE_ENROLLED ||
+                        biometricSummary.hardwareStatus == BiometricHardwareStatus.DEVICE_INSECURE_NO_LOCK
+                    ) {
+                        Spacer(Modifier.height(8.dp))
+                        GlassButton(
+                            text = "Buka Pengaturan Sidik Jari Sistem",
+                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(container.biometricAuthManager.buildEnrollSettingsIntent())
+                                }
+                            },
+                            isPrimary = false,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "settings_biometric_enroll_btn"
+                        )
+                    }
+
+                    if (biometricSummary.isBiometricEnabled) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GlassButton(
+                                text = "Nonaktifkan",
+                                onClick = {
+                                    scope.launch {
+                                        container.biometricAuthManager.clearEnrollment()
+                                        container.settingsDataStore.setBiometricEnabledFlag(false)
+                                        feedbackMessage = "Sidik jari dinonaktifkan."
+                                    }
+                                },
+                                isPrimary = false,
+                                modifier = Modifier.weight(1f),
+                                testTag = "settings_disable_biometric_btn"
+                            )
+                            GlassButton(
+                                text = "Hapus Data Login",
+                                isDanger = true,
+                                onClick = {
+                                    scope.launch {
+                                        container.biometricAuthManager.clearEnrollment()
+                                        container.settingsDataStore.setBiometricEnabledFlag(false)
+                                        container.settingsDataStore.setLoggedInUserId(null)
+                                        feedbackMessage = "Data login tersimpan & token sidik jari telah dihapus."
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                testTag = "settings_delete_saved_login_btn"
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Theme Studio, Gesture Control & Quick Tools Links (Features 6, 8, 9)
+            item {
+                LiquidGlassCard(contentPadding = PaddingValues(16.dp)) {
+                    Text("Studio Tampilan, Gestur & Quick Tools", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+                    Spacer(Modifier.height(10.dp))
+                    GlassButton(
+                        text = "Buka Theme Studio (Preset & Opasitas Kaca)",
+                        icon = Icons.Rounded.Palette,
+                        onClick = onOpenThemeStudio,
+                        isPrimary = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "settings_theme_studio_btn"
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    GlassButton(
+                        text = "Kontrol Gestur Floating Bubble",
+                        icon = Icons.Rounded.Gesture,
+                        onClick = onOpenGestureControl,
+                        isPrimary = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "settings_gesture_control_btn"
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    GlassButton(
+                        text = "Custom Quick Tools (Urutan & Pin Panel)",
+                        icon = Icons.Rounded.Tune,
+                        onClick = onOpenQuickTools,
+                        isPrimary = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "settings_quick_tools_btn"
+                    )
+                }
+            }
+
+            // AI Provider & Model
+            item {
+                LiquidGlassCard(contentPadding = PaddingValues(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = CyanAccent)
                         Spacer(Modifier.width(8.dp))
@@ -516,16 +841,16 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Security, contentDescription = null, tint = CyanAccent)
                         Spacer(Modifier.width(8.dp))
-                        Text("Manajemen Data & Privasi", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+                        Text("Kontrol Privasi & Pembersihan Data", style = MaterialTheme.typography.titleMedium, color = PureWhite)
                     }
                     Spacer(Modifier.height(10.dp))
                     GlassButton(
-                        text = "Hapus Riwayat Scan OCR",
+                        text = "Hapus Riwayat Smart Clipboard",
                         icon = Icons.Rounded.DeleteSweep,
                         onClick = {
                             scope.launch {
-                                container.scanRepository.clearScans()
-                                feedbackMessage = "Riwayat scan OCR telah dibersihkan."
+                                container.clipboardRepository.clearAll()
+                                feedbackMessage = "Riwayat clipboard lokal telah dibersihkan."
                             }
                         },
                         isPrimary = false,
@@ -533,12 +858,27 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     GlassButton(
-                        text = "Hapus Riwayat Terjemahan",
+                        text = "Hapus Cache Dokumen AI Reader",
                         icon = Icons.Rounded.DeleteSweep,
                         onClick = {
                             scope.launch {
+                                container.documentRepository.clearCache()
+                                feedbackMessage = "Cache dokumen AI telah dibersihkan."
+                            }
+                        },
+                        isPrimary = false,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    GlassButton(
+                        text = "Hapus Riwayat Kalkulator & Scan OCR",
+                        icon = Icons.Rounded.DeleteSweep,
+                        onClick = {
+                            scope.launch {
+                                container.calculatorRepository.clearHistory()
+                                container.scanRepository.clearScans()
                                 container.translatorRepository.clearTranslations()
-                                feedbackMessage = "Riwayat terjemahan telah dibersihkan."
+                                feedbackMessage = "Riwayat kalkulator, scan OCR, dan terjemahan dibersihkan."
                             }
                         },
                         isPrimary = false,
@@ -550,7 +890,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.PowerSettingsNew,
                         onClick = {
                             FloatingBubbleService.emergencyStop(context)
-                            feedbackMessage = "Semua overlay, OCR, dan layanan dihentikan."
+                            feedbackMessage = "Semua overlay, OCR, pembacaan dokumen, dan layanan dihentikan."
                         },
                         isDanger = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -583,12 +923,10 @@ fun SettingsScreen(
                         text = "Keluar Akun (Logout)",
                         icon = Icons.AutoMirrored.Rounded.Logout,
                         onClick = {
-                            FloatingBubbleService.emergencyStop(context)
-                            scope.launch {
-                                container.chatRepository.clearAllUserData()
-                                container.settingsDataStore.clearAllUserCredentials()
-                                container.localAuthRepository.logout()
-                                onSignOutComplete()
+                            if (biometricSummary.isBiometricEnabled) {
+                                showLogoutChoiceDialog = true
+                            } else {
+                                performLogout(keepBiometric = false)
                             }
                         },
                         isDanger = true,
@@ -644,10 +982,10 @@ fun AboutDeveloperScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Text("Floating Bubble AI Assistant", style = MaterialTheme.typography.titleLarge, color = PureWhite)
-                    Text("Versi 1.0 • Dark Liquid Glass Architecture", style = MaterialTheme.typography.bodySmall, color = CyanAccent)
+                    Text("Versi 2.0 Ultimate • Dark Liquid Glass Architecture", style = MaterialTheme.typography.bodySmall, color = CyanAccent)
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Asisten produktivitas dan belajar mengambang berbasis Kotlin, Jetpack Compose, Firebase AI Logic, ML Kit OCR, dan Cloud Firestore.",
+                        text = "Asisten produktivitas dan belajar mengambang berbasis Kotlin, Jetpack Compose, Hilt, Room, DataStore, Android Keystore Biometric, dan ML Kit OCR.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SoftGray
                     )
@@ -683,7 +1021,7 @@ fun AboutDeveloperScreen(
                 Text("Transparansi & Keamanan Sistem", style = MaterialTheme.typography.titleSmall, color = PureWhite)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "• Pembacaan layar Auto Kerjakan dan Crop Area Scan menggunakan Layanan Aksesibilitas atas persetujuan Anda tanpa mentransmisikan layar.\n• AI default berjalan gratis langsung lewat koneksi internet tanpa memerlukan server pribadi atau API key.\n• Galeri menggunakan Android Photo Picker tanpa meminta akses penyimpanan luas.\n• Mode Incognito hanya mengecilkan dan memudarkan tampilan bubble tanpa menyembunyikan notifikasi layanan sistem.",
+                    text = "• Smart Clipboard hanya membaca clipboard atas permintaan eksplisit Anda tanpa pemantauan latar belakang.\n• Login Sidik Jari menggunakan BiometricPrompt resmi Android + EncryptedSharedPreferences Android Keystore tanpa menyimpan sidik jari atau password mentah.\n• AI Document Reader & Gallery masing-masing menggunakan Storage Access Framework (SAF) dan Photo Picker tanpa izin penyimpanan luas.\n• Quick App Launcher hanya meminta intent aplikasi peluncur standar (<queries>), bukan QUERY_ALL_PACKAGES.\n• Pembacaan layar Auto Kerjakan dan Crop Area Scan menggunakan Layanan Aksesibilitas atas persetujuan Anda tanpa mentransmisikan layar.",
                     style = MaterialTheme.typography.bodySmall,
                     color = SoftGray
                 )

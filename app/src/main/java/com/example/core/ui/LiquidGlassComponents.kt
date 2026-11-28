@@ -2,14 +2,11 @@ package com.example.core.ui
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -17,9 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,7 +43,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -63,28 +57,32 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.example.core.theme.CyanAccent
 import com.example.core.theme.DeepNavy
-import com.example.core.theme.ElectricPurple
 import com.example.core.theme.GlassBorderBright
 import com.example.core.theme.GlassBorderSubtle
-import com.example.core.theme.GlassWhiteHigh
 import com.example.core.theme.GlassWhiteLow
 import com.example.core.theme.GlassWhiteMid
+import com.example.core.theme.LocalLiquidThemeConfig
 import com.example.core.theme.MidnightBlack
-import com.example.core.theme.NeonBlue
 import com.example.core.theme.ObsidianSurface
 import com.example.core.theme.PureWhite
-import com.example.core.theme.SoftGray
+import com.example.core.theme.accentColor
+import com.example.core.theme.primaryColor
+import com.example.core.theme.secondaryColor
+import com.example.core.theme.secondaryTextColor
 
 @Composable
 fun LiquidGlassBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val theme = LocalLiquidThemeConfig.current
+    val primaryGlow = theme.primaryColor()
+    val accentGlow = theme.accentColor()
+    val secondaryGlow = theme.secondaryColor()
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -94,11 +92,14 @@ fun LiquidGlassBackground(
                 )
             )
     ) {
+        val blurRadiusDp = (theme.blurIntensity * 4.5f).coerceIn(8f, 110f).dp
         val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.blur(90.dp)
+            Modifier.blur(blurRadiusDp)
         } else {
+            // Pre-Android 12 fallback relies on soft translucent layered radial gradients
             Modifier
         }
+        val glowBoost = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 1f else 0.72f
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -106,7 +107,7 @@ fun LiquidGlassBackground(
         ) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(ElectricPurple.copy(alpha = 0.24f), Color.Transparent),
+                    colors = listOf(primaryGlow.copy(alpha = 0.25f * glowBoost), Color.Transparent),
                     center = Offset(size.width * 0.15f, size.height * 0.12f),
                     radius = size.width * 0.65f
                 ),
@@ -115,7 +116,7 @@ fun LiquidGlassBackground(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(CyanAccent.copy(alpha = 0.18f), Color.Transparent),
+                    colors = listOf(accentGlow.copy(alpha = 0.19f * glowBoost), Color.Transparent),
                     center = Offset(size.width * 0.88f, size.height * 0.35f),
                     radius = size.width * 0.55f
                 ),
@@ -124,7 +125,7 @@ fun LiquidGlassBackground(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(NeonBlue.copy(alpha = 0.16f), Color.Transparent),
+                    colors = listOf(secondaryGlow.copy(alpha = 0.17f * glowBoost), Color.Transparent),
                     center = Offset(size.width * 0.5f, size.height * 0.88f),
                     radius = size.width * 0.6f
                 ),
@@ -146,45 +147,52 @@ fun LiquidGlassCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val theme = LocalLiquidThemeConfig.current
+    val primaryGlow = theme.primaryColor()
+    val accentGlow = theme.accentColor()
+    val opacityScale = (theme.glassOpacity * alphaMultiplier).coerceIn(0.18f, 0.98f)
+    val borderScale = theme.borderBrightness.coerceIn(0.15f, 1.0f)
+    val reflectionScale = theme.reflectionIntensity.coerceIn(0.02f, 0.45f)
+
     val borderBrush = if (highlightBorder) {
         Brush.linearGradient(
             listOf(
-                ElectricPurple.copy(alpha = 0.75f * alphaMultiplier),
-                CyanAccent.copy(alpha = 0.65f * alphaMultiplier),
-                GlassBorderBright.copy(alpha = 0.45f * alphaMultiplier)
+                primaryGlow.copy(alpha = (0.78f * borderScale * 1.4f).coerceIn(0.25f, 0.95f)),
+                accentGlow.copy(alpha = (0.72f * borderScale * 1.4f).coerceIn(0.22f, 0.95f)),
+                GlassBorderBright.copy(alpha = (0.5f * borderScale).coerceIn(0.15f, 0.85f))
             )
         )
     } else {
         Brush.linearGradient(
             listOf(
-                GlassBorderBright.copy(alpha = 0.38f * alphaMultiplier),
-                GlassBorderSubtle.copy(alpha = 0.2f * alphaMultiplier),
-                CyanAccent.copy(alpha = 0.22f * alphaMultiplier)
+                GlassBorderBright.copy(alpha = (0.48f * borderScale).coerceIn(0.12f, 0.85f)),
+                GlassBorderSubtle.copy(alpha = (0.28f * borderScale).coerceIn(0.08f, 0.65f)),
+                accentGlow.copy(alpha = (0.34f * borderScale).coerceIn(0.10f, 0.72f))
             )
         )
     }
 
     val surfaceBrush = Brush.verticalGradient(
         colors = listOf(
-            ObsidianSurface.copy(alpha = (0.82f * alphaMultiplier).coerceIn(0.10f, 0.95f)),
-            DeepNavy.copy(alpha = (0.74f * alphaMultiplier).coerceIn(0.10f, 0.92f))
+            ObsidianSurface.copy(alpha = (opacityScale * 0.96f).coerceIn(0.16f, 0.96f)),
+            DeepNavy.copy(alpha = (opacityScale * 0.88f).coerceIn(0.14f, 0.94f))
         )
     )
 
     val cardModifier = modifier
         .shadow(
-            elevation = if (highlightBorder) 14.dp else 8.dp,
+            elevation = ((if (highlightBorder) 1.35f else 0.85f) * theme.shadowStrength).coerceIn(0f, 24f).dp,
             shape = shape,
-            ambientColor = ElectricPurple.copy(alpha = 0.25f),
-            spotColor = CyanAccent.copy(alpha = 0.25f)
+            ambientColor = primaryGlow.copy(alpha = 0.28f),
+            spotColor = accentGlow.copy(alpha = 0.28f)
         )
         .clip(shape)
         .background(surfaceBrush)
         .background(
             Brush.linearGradient(
                 colors = listOf(
-                    GlassWhiteMid.copy(alpha = 0.14f * alphaMultiplier),
-                    GlassWhiteLow.copy(alpha = 0.04f * alphaMultiplier)
+                    GlassWhiteMid.copy(alpha = reflectionScale),
+                    GlassWhiteLow.copy(alpha = reflectionScale * 0.35f)
                 )
             )
         )
@@ -215,16 +223,22 @@ fun GlassButton(
     isDanger: Boolean = false,
     testTag: String? = null
 ) {
+    val theme = LocalLiquidThemeConfig.current
+    val primaryGlow = theme.primaryColor()
+    val secondaryGlow = theme.secondaryColor()
+    val accentGlow = theme.accentColor()
+    val softText = theme.secondaryTextColor()
+
     val containerBrush = when {
         isDanger -> Brush.horizontalGradient(listOf(Color(0xFFDC2626), Color(0xFFEF4444)))
-        isPrimary -> Brush.horizontalGradient(listOf(ElectricPurple, NeonBlue, CyanAccent))
+        isPrimary -> Brush.horizontalGradient(listOf(primaryGlow, secondaryGlow, accentGlow))
         else -> Brush.horizontalGradient(listOf(GlassWhiteMid, GlassWhiteLow))
     }
 
     val borderStroke = if (isPrimary || isDanger) {
-        BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+        BorderStroke(1.dp, Color.White.copy(alpha = (0.28f * theme.borderBrightness).coerceIn(0.15f, 0.65f)))
     } else {
-        BorderStroke(1.dp, GlassBorderBright.copy(alpha = 0.35f))
+        BorderStroke(1.dp, GlassBorderBright.copy(alpha = (0.45f * theme.borderBrightness).coerceIn(0.15f, 0.75f)))
     }
 
     Button(
@@ -235,7 +249,7 @@ fun GlassButton(
             containerColor = Color.Transparent,
             contentColor = PureWhite,
             disabledContainerColor = Color.Transparent,
-            disabledContentColor = SoftGray.copy(alpha = 0.5f)
+            disabledContentColor = softText.copy(alpha = 0.5f)
         ),
         border = borderStroke,
         contentPadding = PaddingValues(0.dp),
@@ -297,15 +311,19 @@ fun GlassTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     testTag: String? = null
 ) {
+    val theme = LocalLiquidThemeConfig.current
+    val accentGlow = theme.accentColor()
+    val softText = theme.secondaryTextColor()
+
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label, style = MaterialTheme.typography.bodySmall) },
         placeholder = if (placeholder.isNotEmpty()) {
-            { Text(placeholder, color = SoftGray.copy(alpha = 0.65f)) }
+            { Text(placeholder, color = softText.copy(alpha = 0.65f)) }
         } else null,
         leadingIcon = leadingIcon?.let {
-            { Icon(it, contentDescription = null, tint = CyanAccent) }
+            { Icon(it, contentDescription = null, tint = accentGlow) }
         },
         trailingIcon = trailingContent,
         singleLine = singleLine,
@@ -317,13 +335,13 @@ fun GlassTextField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = PureWhite,
             unfocusedTextColor = PureWhite,
-            focusedContainerColor = DeepNavy.copy(alpha = 0.65f),
-            unfocusedContainerColor = DeepNavy.copy(alpha = 0.45f),
-            focusedBorderColor = CyanAccent,
-            unfocusedBorderColor = GlassBorderSubtle,
-            focusedLabelColor = CyanAccent,
-            unfocusedLabelColor = SoftGray,
-            cursorColor = CyanAccent
+            focusedContainerColor = DeepNavy.copy(alpha = (0.72f * theme.glassOpacity).coerceIn(0.35f, 0.9f)),
+            unfocusedContainerColor = DeepNavy.copy(alpha = (0.52f * theme.glassOpacity).coerceIn(0.25f, 0.8f)),
+            focusedBorderColor = accentGlow,
+            unfocusedBorderColor = GlassBorderSubtle.copy(alpha = theme.borderBrightness.coerceIn(0.2f, 0.8f)),
+            focusedLabelColor = accentGlow,
+            unfocusedLabelColor = softText,
+            cursorColor = accentGlow
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -394,6 +412,11 @@ fun GlassNavigationBar(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = LocalLiquidThemeConfig.current
+    val primaryGlow = theme.primaryColor()
+    val accentGlow = theme.accentColor()
+    val softText = theme.secondaryTextColor()
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -407,8 +430,8 @@ fun GlassNavigationBar(
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            ObsidianSurface.copy(alpha = 0.92f),
-                            DeepNavy.copy(alpha = 0.92f)
+                            ObsidianSurface.copy(alpha = (0.94f * theme.glassOpacity).coerceIn(0.65f, 0.98f)),
+                            DeepNavy.copy(alpha = (0.94f * theme.glassOpacity).coerceIn(0.65f, 0.98f))
                         )
                     )
                 )
@@ -416,8 +439,8 @@ fun GlassNavigationBar(
                     width = 1.dp,
                     brush = Brush.horizontalGradient(
                         listOf(
-                            ElectricPurple.copy(alpha = 0.45f),
-                            CyanAccent.copy(alpha = 0.45f)
+                            primaryGlow.copy(alpha = (0.55f * theme.borderBrightness).coerceIn(0.2f, 0.9f)),
+                            accentGlow.copy(alpha = (0.55f * theme.borderBrightness).coerceIn(0.2f, 0.9f))
                         )
                     ),
                     shape = RoundedCornerShape(24.dp)
@@ -429,11 +452,11 @@ fun GlassNavigationBar(
             items.forEach { item ->
                 val selected = item.id == selectedId
                 val pillColor by animateColorAsState(
-                    targetValue = if (selected) ElectricPurple.copy(alpha = 0.25f) else Color.Transparent,
+                    targetValue = if (selected) primaryGlow.copy(alpha = 0.25f) else Color.Transparent,
                     label = "nav_pill"
                 )
                 val iconTint by animateColorAsState(
-                    targetValue = if (selected) CyanAccent else SoftGray,
+                    targetValue = if (selected) accentGlow else softText,
                     label = "nav_tint"
                 )
                 Column(
@@ -458,7 +481,7 @@ fun GlassNavigationBar(
                     Text(
                         text = item.label,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) PureWhite else SoftGray,
+                        color = if (selected) PureWhite else softText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -519,6 +542,10 @@ fun GlassSlider(
     modifier: Modifier = Modifier,
     testTag: String? = null
 ) {
+    val theme = LocalLiquidThemeConfig.current
+    val primaryGlow = theme.primaryColor()
+    val accentGlow = theme.accentColor()
+
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -532,13 +559,13 @@ fun GlassSlider(
             )
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = ElectricPurple.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.45f))
+                color = primaryGlow.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, accentGlow.copy(alpha = 0.45f))
             ) {
                 Text(
                     text = valueLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = CyanAccent,
+                    color = accentGlow,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -549,8 +576,8 @@ fun GlassSlider(
             onValueChange = onValueChange,
             valueRange = valueRange,
             colors = SliderDefaults.colors(
-                thumbColor = CyanAccent,
-                activeTrackColor = ElectricPurple,
+                thumbColor = accentGlow,
+                activeTrackColor = primaryGlow,
                 inactiveTrackColor = GlassWhiteMid
             ),
             modifier = Modifier

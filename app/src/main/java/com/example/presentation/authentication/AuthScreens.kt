@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -70,6 +72,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -78,9 +81,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.database.LocalUserEntity
 import com.example.core.di.AppContainer
+import com.example.core.security.BiometricAuthManager
+import com.example.core.theme.AmberWarning
 import com.example.core.theme.CyanAccent
 import com.example.core.theme.DeepNavy
 import com.example.core.theme.ElectricPurple
@@ -89,6 +96,7 @@ import com.example.core.theme.GlassBorderSubtle
 import com.example.core.theme.PureWhite
 import com.example.core.theme.SoftGray
 import com.example.core.ui.GlassButton
+import com.example.core.ui.GlassDialog
 import com.example.core.ui.GlassTextField
 import com.example.core.ui.LiquidGlassBackground
 import com.example.core.ui.LiquidGlassCard
@@ -183,7 +191,18 @@ fun WelcomeAndAuthScreen(
     container: AppContainer,
     onAuthSuccess: () -> Unit
 ) {
+    val context = LocalContext.current
+    val activity = context as? FragmentActivity
     val scope = rememberCoroutineScope()
+
+    val biometricSummary by container.biometricAuthManager.stateSummary.collectAsStateWithLifecycle()
+    val failedBiometricAttempts by container.biometricAuthManager.failedAttemptsInSession.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        container.biometricAuthManager.refreshState()
+        container.biometricAuthManager.resetSessionAttempts()
+    }
+
     var mode by remember { mutableStateOf(AuthScreenMode.LOGIN) }
 
     // Shared / Login state
@@ -218,6 +237,35 @@ fun WelcomeAndAuthScreen(
         mode = next
         errorMessage = null
         successMessage = null
+    }
+
+    fun triggerBiometricLogin() {
+        if (activity == null) {
+            errorMessage = "Activity FragmentActivity diperlukan untuk membuka BiometricPrompt."
+            return
+        }
+        errorMessage = null
+        container.biometricAuthManager.authenticate(
+            activity = activity,
+            title = "Login Cepat Sidik Jari",
+            subtitle = "Masuk sebagai @${biometricSummary.enrolledUsername.orEmpty()}",
+            negativeButtonText = "Masuk Manual",
+            onSuccess = {
+                isLoading = true
+                scope.launch {
+                    val res = container.localAuthRepository.loginWithBiometricUnlock(rememberSession)
+                    isLoading = false
+                    res.onSuccess {
+                        onAuthSuccess()
+                    }.onFailure { err ->
+                        errorMessage = err.message ?: "Autentikasi sidik jari tidak valid. Masuk secara manual."
+                    }
+                }
+            },
+            onFallbackToPassword = { reason ->
+                errorMessage = reason
+            }
+        )
     }
 
     LiquidGlassBackground {
@@ -300,7 +348,6 @@ fun WelcomeAndAuthScreen(
                     contentPadding = PaddingValues(20.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Mode Switcher (Masuk / Daftar)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -457,6 +504,30 @@ fun WelcomeAndAuthScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         testTag = "login_submit_button"
                                     )
+
+                                    // Fast Fingerprint Login Button (ONLY visible if previously enabled & under 3 failures)
+                                    if (biometricSummary.isBiometricEnabled) {
+                                        val lockedOut = failedBiometricAttempts >= BiometricAuthManager.MAX_FAILED_ATTEMPTS
+                                        if (lockedOut) {
+                                            Text(
+                                                text = "Login sidik jari diblokir sementara setelah 3 percobaan gagal. Gunakan username & password manual.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AmberWarning,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        } else {
+                                            GlassButton(
+                                                text = "Login Cepat Sidik Jari (@${biometricSummary.enrolledUsername.orEmpty()})",
+                                                icon = Icons.Rounded.Fingerprint,
+                                                isPrimary = false,
+                                                enabled = !isLoading,
+                                                onClick = { triggerBiometricLogin() },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                testTag = "login_biometric_button"
+                                            )
+                                        }
+                                    }
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -687,7 +758,7 @@ fun WelcomeAndAuthScreen(
                                                         loginUsername = forgotUsername.trim()
                                                         loginPassword = ""
                                                         mode = AuthScreenMode.LOGIN
-                                                        successMessage = "Password berhasil direset. Silakan masuk dengan password baru."
+                                                        successMessage = "Password berhasil direset. Sidik jari dinonaktifkan untuk keamanan—silakan aktifkan ulang setelah masuk."
                                                     }.onFailure { err ->
                                                         errorMessage = err.message ?: "Gagal mereset password."
                                                     }
@@ -723,13 +794,13 @@ fun WelcomeAndAuthScreen(
                     )
                     FeatureHighlightRow(
                         Icons.Rounded.Crop,
-                        "Crop Area Scan & Translate",
-                        "Pilih kotak area mana saja untuk OCR, Tanya AI, Search, atau Terjemahkan."
+                        "Crop Area Scan, Notes & Dokumen AI",
+                        "OCR area, Smart Clipboard privat, Quick Notes, Kalkulator & PDF/DOCX Reader."
                     )
                     FeatureHighlightRow(
                         Icons.Rounded.BubbleChart,
-                        "12 Desain Bubble & Mode Incognito",
-                        "Kustomisasi ikon UFO hingga Cyber Core serta transparansi 10%-100%."
+                        "12 Desain Bubble, Theme Studio & Sidik Jari",
+                        "Kustomisasi warna liquid glass, kontrol gestur, launcher & login biometrik Keystore."
                     )
                 }
             }
@@ -799,14 +870,84 @@ fun UserProfileScreen(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var displayName by remember(user?.displayName) {
-        mutableStateOf(user?.displayName.orEmpty())
+    val biometricSummary by container.biometricAuthManager.stateSummary.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        container.biometricAuthManager.refreshState()
     }
-    var studyFocus by remember(user?.studyFocus) {
-        mutableStateOf(user?.studyFocus ?: "Produktivitas & Belajar")
-    }
+
+    var displayName by remember(user?.displayName) { mutableStateOf(user?.displayName.orEmpty()) }
+    var studyFocus by remember(user?.studyFocus) { mutableStateOf(user?.studyFocus ?: "Produktivitas & Belajar") }
     var isSaving by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
+
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var currentPwd by remember { mutableStateOf("") }
+    var newPwd by remember { mutableStateOf("") }
+    var confirmNewPwd by remember { mutableStateOf("") }
+    var pwdError by remember { mutableStateOf<String?>(null) }
+
+    if (showChangePasswordDialog && user != null) {
+        GlassDialog(
+            onDismissRequest = {
+                showChangePasswordDialog = false
+                pwdError = null
+            },
+            title = "Ubah Password Akun",
+            confirmText = "Simpan Password",
+            onConfirm = {
+                scope.launch {
+                    val res = container.localAuthRepository.changePassword(
+                        userId = user.userId,
+                        currentPassword = currentPwd,
+                        newPassword = newPwd,
+                        confirmPassword = confirmNewPwd
+                    )
+                    res.onSuccess {
+                        showChangePasswordDialog = false
+                        currentPwd = ""
+                        newPwd = ""
+                        confirmNewPwd = ""
+                        pwdError = null
+                        statusMsg = "Password diperbarui. Jika login sidik jari aktif, silakan aktifkan ulang di Pengaturan Keamanan."
+                    }.onFailure { err ->
+                        pwdError = err.message ?: "Gagal mengubah password."
+                    }
+                }
+            }
+        ) {
+            Text(
+                text = "Mengubah password akan otomatis menonaktifkan sidik jari yang tersimpan demi keamanan.",
+                style = MaterialTheme.typography.bodySmall,
+                color = AmberWarning
+            )
+            Spacer(Modifier.height(8.dp))
+            GlassTextField(
+                value = currentPwd,
+                onValueChange = { currentPwd = it },
+                label = "Password Saat Ini",
+                visualTransformation = PasswordVisualTransformation()
+            )
+            Spacer(Modifier.height(8.dp))
+            GlassTextField(
+                value = newPwd,
+                onValueChange = { newPwd = it },
+                label = "Password Baru (min. 6 karakter)",
+                visualTransformation = PasswordVisualTransformation()
+            )
+            Spacer(Modifier.height(8.dp))
+            GlassTextField(
+                value = confirmNewPwd,
+                onValueChange = { confirmNewPwd = it },
+                label = "Konfirmasi Password Baru",
+                visualTransformation = PasswordVisualTransformation()
+            )
+            if (pwdError != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(pwdError!!, style = MaterialTheme.typography.bodySmall, color = Color(0xFFF87171))
+            }
+        }
+    }
 
     LiquidGlassBackground {
         Column(
@@ -821,7 +962,7 @@ fun UserProfileScreen(
                 IconButton(onClick = onBack, modifier = Modifier.testTag("profile_back_button")) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = PureWhite)
                 }
-                Text("Profil Pengguna", style = MaterialTheme.typography.headlineMedium, color = PureWhite)
+                Text("Profil & Keamanan Akun", style = MaterialTheme.typography.headlineMedium, color = PureWhite)
             }
 
             LiquidGlassCard(highlightBorder = true, contentPadding = PaddingValues(18.dp)) {
@@ -890,6 +1031,33 @@ fun UserProfileScreen(
                         Text(statusMsg!!, style = MaterialTheme.typography.bodySmall, color = EmeraldSuccess)
                     }
                 }
+            }
+
+            // Biometric & Password Status Card
+            LiquidGlassCard(contentPadding = PaddingValues(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = CyanAccent)
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text("Status Login Sidik Jari", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+                        Text(
+                            text = biometricSummary.statusLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (biometricSummary.isBiometricEnabled) EmeraldSuccess else CyanAccent
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(biometricSummary.detailMessage, style = MaterialTheme.typography.bodySmall, color = SoftGray)
+                Spacer(Modifier.height(12.dp))
+                GlassButton(
+                    text = "Ubah Password Akun",
+                    icon = Icons.Rounded.Lock,
+                    isPrimary = false,
+                    onClick = { showChangePasswordDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "profile_change_password_btn"
+                )
             }
         }
     }

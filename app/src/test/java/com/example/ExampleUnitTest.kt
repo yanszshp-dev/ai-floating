@@ -1,9 +1,17 @@
 package com.example
 
+import com.example.domain.calculator.MathExpressionParser
+import com.example.domain.document.DocumentParser
 import com.example.domain.model.AiProvider
 import com.example.domain.model.AppSettings
+import com.example.domain.model.BubbleGestureAction
 import com.example.domain.model.BubbleTheme
+import com.example.domain.model.DocumentPageSlice
+import com.example.domain.model.FloatingTool
+import com.example.domain.model.GestureControlConfig
+import com.example.domain.model.QuickToolsConfig
 import com.example.domain.model.SupportedAiModels
+import com.example.domain.model.ThemePresets
 import com.example.domain.repository.PasswordHasher
 import com.example.ocr.QuestionDetector
 import com.example.overlay.normalizeUrlOrSearch
@@ -58,7 +66,7 @@ class ExampleUnitTest {
         assertFalse(AiProvider.FREE_INTERNET.requiresUserApiKey)
         assertFalse(AiProvider.GEMINI.requiresUserApiKey)
         assertTrue(SupportedAiModels.modelsFor(AiProvider.FREE_INTERNET).isNotEmpty())
-        assertTrue(ApiKeyRequiredCheck())
+        assertTrue(AiProvider.OPENAI.requiresUserApiKey)
     }
 
     @Test
@@ -75,5 +83,99 @@ class ExampleUnitTest {
         assertFalse(PasswordHasher.verifySecret("Salah123!", saltA, hashA))
     }
 
-    private fun ApiKeyRequiredCheck(): Boolean = AiProvider.OPENAI.requiresUserApiKey
+    @Test
+    fun `math parser evaluates arithmetic precedence, decimals, and scientific operations safely`() {
+        val precedence = MathExpressionParser.evaluate("2 + 3 * 4 - (6 / 2)")
+        assertTrue(precedence is MathExpressionParser.EvalResult.Success)
+        assertEquals("11", (precedence as MathExpressionParser.EvalResult.Success).formatted)
+
+        val commaDecimal = MathExpressionParser.evaluate("1,5 × 4 + 2^3")
+        assertTrue(commaDecimal is MathExpressionParser.EvalResult.Success)
+        assertEquals("14", (commaDecimal as MathExpressionParser.EvalResult.Success).formatted)
+
+        val scientific = MathExpressionParser.evaluate("sqrt(144) + log(100) + sin(90)")
+        assertTrue(scientific is MathExpressionParser.EvalResult.Success)
+        assertEquals(15.0, (scientific as MathExpressionParser.EvalResult.Success).value, 1e-6)
+
+        val modulo = MathExpressionParser.evaluate("17 % 5")
+        assertEquals("2", (modulo as MathExpressionParser.EvalResult.Success).formatted)
+
+        val lnRes = MathExpressionParser.evaluate("ln(e)")
+        assertTrue(lnRes is MathExpressionParser.EvalResult.Success)
+        assertEquals(1.0, (lnRes as MathExpressionParser.EvalResult.Success).value, 1e-6)
+    }
+
+    @Test
+    fun `math parser returns descriptive errors for invalid or dangerous inputs`() {
+        assertTrue(MathExpressionParser.evaluate("") is MathExpressionParser.EvalResult.Error)
+        assertTrue(MathExpressionParser.evaluate("10 / 0") is MathExpressionParser.EvalResult.Error)
+        assertTrue(MathExpressionParser.evaluate("10 % 0") is MathExpressionParser.EvalResult.Error)
+        assertTrue(MathExpressionParser.evaluate("(2 + 3") is MathExpressionParser.EvalResult.Error)
+        assertTrue(MathExpressionParser.evaluate("sqrt(-9)") is MathExpressionParser.EvalResult.Error)
+        assertTrue(MathExpressionParser.evaluate("unknownFunc(5)") is MathExpressionParser.EvalResult.Error)
+    }
+
+    @Test
+    fun `document parser paginates text and builds truncated AI context slices`() {
+        val longParagraph = buildString {
+            repeat(30) { idx ->
+                append("Paragraf ke-${idx + 1} tentang pembelajaran kecerdasan buatan.\n")
+            }
+        }
+        val pages = DocumentParser.paginateText(longParagraph, pageCharLimit = 250)
+        assertTrue(pages.size > 1)
+        assertEquals(1, pages.first().pageNumber)
+
+        val sliceSpecific = DocumentParser.buildAiContextSlice(
+            pages = listOf(
+                DocumentPageSlice(1, "Halaman pertama"),
+                DocumentPageSlice(2, "Halaman kedua"),
+                DocumentPageSlice(3, "Halaman ketiga")
+            ),
+            selectedPages = setOf(2),
+            maxChars = 500
+        )
+        assertTrue(sliceSpecific.contains("[Halaman 2]"))
+        assertFalse(sliceSpecific.contains("[Halaman 1]"))
+
+        val truncated = DocumentParser.buildAiContextSlice(
+            pages = listOf(DocumentPageSlice(1, "A".repeat(400))),
+            selectedPages = emptySet(),
+            maxChars = 100
+        )
+        assertTrue(truncated.contains("Dipotong pada 100 karakter"))
+    }
+
+    @Test
+    fun `quick tools config validates visible fallback, deduplication, and recent tool cap`() {
+        val invalidAndEmpty = QuickToolsConfig(
+            visibleToolIds = listOf("NON_EXISTENT"),
+            pinnedToolIds = listOf(FloatingTool.AI_CHAT.name, FloatingTool.AI_CHAT.name, "FAKE"),
+            recentToolIds = listOf(
+                FloatingTool.CALCULATOR.name,
+                FloatingTool.QUICK_NOTES.name,
+                FloatingTool.SMART_CLIPBOARD.name,
+                FloatingTool.APP_LAUNCHER.name,
+                FloatingTool.DOCUMENT_READER.name
+            )
+        ).validated()
+
+        assertEquals(QuickToolsConfig.defaultVisibleTools(), invalidAndEmpty.visibleToolIds)
+        assertEquals(listOf(FloatingTool.AI_CHAT.name), invalidAndEmpty.pinnedToolIds)
+        assertEquals(4, invalidAndEmpty.recentToolIds.size)
+        assertEquals(FloatingTool.entries.size, QuickToolsConfig.defaultVisibleTools().size)
+    }
+
+    @Test
+    fun `theme studio presets and gesture config defaults are well-formed`() {
+        assertEquals(6, ThemePresets.all.size)
+        assertEquals(6, ThemePresets.all.map { it.id }.distinct().size)
+        assertEquals("midnight_liquid", ThemePresets.byId("missing_id").id)
+
+        val defaultGestures = GestureControlConfig()
+        assertEquals(BubbleGestureAction.TOGGLE_PANEL, defaultGestures.singleTap)
+        assertEquals(BubbleGestureAction.OPEN_AI_CHAT, defaultGestures.doubleTap)
+        assertEquals(BubbleGestureAction.OPEN_QUICK_MENU, defaultGestures.longPress)
+        assertEquals(BubbleGestureAction.AUTO_SOLVE, defaultGestures.swipeUp)
+    }
 }
