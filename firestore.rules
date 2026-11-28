@@ -1,0 +1,183 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('studyFocus' in data) || (data.studyFocus is string && data.studyFocus.size() <= 80)) &&
+             data.preferredProvider is string && data.preferredProvider.size() >= 1 && data.preferredProvider.size() <= 32 &&
+             data.preferredModel is string && data.preferredModel.size() >= 1 && data.preferredModel.size() <= 64;
+    }
+
+    function isValidConversation(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 32 &&
+             data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 64 &&
+             data.lastMessagePreview is string && data.lastMessagePreview.size() <= 300 &&
+             data.messageCount is int && data.messageCount >= 0;
+    }
+
+    function isValidChatMessage(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.conversationId is string && data.conversationId.size() >= 1 && data.conversationId.size() <= 128 &&
+             data.role in ['user', 'assistant'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 32000 &&
+             (!('sourceTag' in data) || (data.sourceTag is string && data.sourceTag.size() <= 64)) &&
+             (!('sourceContext' in data) || (data.sourceContext is string && data.sourceContext.size() <= 8000));
+    }
+
+    function isValidScanRecord(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.scanType in ['AUTO_SOLVE', 'CROP_SCAN'] &&
+             data.fingerprint is string && data.fingerprint.size() >= 1 && data.fingerprint.size() <= 128 &&
+             data.extractedText is string && data.extractedText.size() >= 1 && data.extractedText.size() <= 16000 &&
+             data.aiAnswer is string && data.aiAnswer.size() <= 32000;
+    }
+
+    function isValidTranslationRecord(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.sourceLanguage is string && data.sourceLanguage.size() >= 1 && data.sourceLanguage.size() <= 40 &&
+             data.targetLanguage is string && data.targetLanguage.size() >= 1 && data.targetLanguage.size() <= 40 &&
+             data.sourceText is string && data.sourceText.size() >= 1 && data.sourceText.size() <= 8000 &&
+             data.translatedText is string && data.translatedText.size() >= 1 && data.translatedText.size() <= 16000;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'preferredProvider', 'preferredModel', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'studyFocus', 'preferredProvider', 'preferredModel', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'studyFocus', 'preferredProvider', 'preferredModel', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /conversations/{conversationId} {
+        allow get: if isValidId(conversationId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(conversationId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'provider', 'modelName', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'provider', 'modelName', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidConversation(incoming());
+
+        allow update: if isValidId(conversationId) &&
+                         isOwner(userId) &&
+                         isValidConversation(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'provider', 'modelName', 'lastMessagePreview', 'messageCount', 'updatedAt']);
+
+        allow delete: if isValidId(conversationId) && isOwner(userId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(messageId) && isOwner(userId);
+          allow list: if isOwner(userId);
+
+          allow create: if isValidId(messageId) &&
+                           isOwner(userId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().conversationId == conversationId &&
+                           incoming().keys().hasAll(['userId', 'conversationId', 'role', 'content', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'conversationId', 'role', 'content', 'sourceTag', 'sourceContext', 'createdAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           isValidChatMessage(incoming());
+
+          allow update: if isValidId(messageId) &&
+                           isOwner(userId) &&
+                           isValidChatMessage(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().conversationId == existing().conversationId &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['content']);
+
+          allow delete: if isValidId(messageId) && isOwner(userId);
+        }
+      }
+
+      match /scans/{scanId} {
+        allow get: if isValidId(scanId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(scanId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'scanType', 'fingerprint', 'extractedText', 'aiAnswer', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'scanType', 'fingerprint', 'extractedText', 'aiAnswer', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidScanRecord(incoming());
+
+        allow update: if false;
+        allow delete: if isValidId(scanId) && isOwner(userId);
+      }
+
+      match /translations/{translationId} {
+        allow get: if isValidId(translationId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(translationId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'sourceLanguage', 'targetLanguage', 'sourceText', 'translatedText', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'sourceLanguage', 'targetLanguage', 'sourceText', 'translatedText', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidTranslationRecord(incoming());
+
+        allow update: if false;
+        allow delete: if isValidId(translationId) && isOwner(userId);
+      }
+    }
+  }
+}

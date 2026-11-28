@@ -1,0 +1,102 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and AI preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "email": { "type": "string", "description": "User email" },
+        "photoUrl": { "type": "string", "description": "Avatar URL" },
+        "studyFocus": { "type": "string", "description": "Learning or productivity focus" },
+        "preferredProvider": { "type": "string", "description": "Active AI provider ID" },
+        "preferredModel": { "type": "string", "description": "Active AI model ID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["userId", "displayName", "preferredProvider", "preferredModel", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Synchronized AI chat conversation shared between Floating Panel and Main App",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "title": { "type": "string", "description": "Conversation title" },
+        "provider": { "type": "string", "description": "AI provider" },
+        "modelName": { "type": "string", "description": "AI model identifier" },
+        "lastMessagePreview": { "type": "string", "description": "Latest message preview" },
+        "messageCount": { "type": "integer", "description": "Total message count" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "provider", "modelName", "lastMessagePreview", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Single message in a synchronized conversation",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string" },
+        "sourceTag": { "type": "string" },
+        "sourceContext": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "conversationId", "role", "content", "createdAt"]
+    },
+    "ScanRecord": {
+      "title": "ScanRecord",
+      "description": "Auto Kerjakan or Crop Area Scan OCR & AI explanation record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "scanType": { "type": "string", "enum": ["AUTO_SOLVE", "CROP_SCAN"] },
+        "fingerprint": { "type": "string" },
+        "extractedText": { "type": "string" },
+        "aiAnswer": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "scanType", "fingerprint", "extractedText", "aiAnswer", "createdAt"]
+    },
+    "TranslationRecord": {
+      "title": "TranslationRecord",
+      "description": "Saved translation history record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sourceLanguage": { "type": "string" },
+        "targetLanguage": { "type": "string" },
+        "sourceText": { "type": "string" },
+        "translatedText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sourceLanguage", "targetLanguage", "sourceText", "translatedText", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document isolated by UID"
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Synchronized AI chat conversations"
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside a synchronized conversation"
+    },
+    "/users/{userId}/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/ScanRecord" },
+      "description": "OCR scan & Auto Kerjakan records"
+    },
+    "/users/{userId}/translations/{translationId}": {
+      "schema": { "$ref": "#/entities/TranslationRecord" },
+      "description": "Translation history records"
+    }
+  }
+}

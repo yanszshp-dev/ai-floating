@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Floating Bubble AI</string>
+    <string name="app_tagline">Dark Liquid Glass Productivity &amp; AI Assistant</string>
+    <string name="developer_credit">Crafted by Yansz</string>
+    <string name="sign_in_google">Continue with Google</string>
+    <string name="notification_channel_name">Floating Bubble Assistant</string>
+    <string name="notification_channel_desc">Menampilkan status aktif Floating Bubble dan kontrol darurat</string>
+    <string name="notification_title">Floating Bubble AI Aktif</string>
+    <string name="notification_body">Ketuk bubble untuk membuka panel AI. Gunakan Emergency Stop untuk berhenti seketika.</string>
+    <string name="emergency_stop">Emergency Stop</string>
+    <string name="cd_app_logo">Logo Floating Bubble AI</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_close">Tutup</string>
+    <string name="cd_send_message">Kirim pesan</string>
+    <string name="cd_stop_generation">Hentikan generasi AI</string>
+    <string name="cd_floating_bubble">Bubble asisten AI mengambang</string>
+    <string name="cd_emergency_stop">Hentikan paksa seluruh layanan mengambang</string>
+    <string name="accessibility_service_label">Floating Bubble AI Scanner</string>
+    <string name="accessibility_service_summary">Membaca teks soal dan area crop layar tanpa transmisi layar</string>
+    <string name="accessibility_service_desc">Floating Bubble AI menggunakan Layanan Aksesibilitas hanya saat Anda mengaktifkan Auto Kerjakan atau Crop Area Scan untuk membaca teks soal maupun area yang dipilih di layar tanpa mentransmisikan atau merekam layar.</string>
+</resources>

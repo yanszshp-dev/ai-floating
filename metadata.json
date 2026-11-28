@@ -1,0 +1,6 @@
+{
+  "name": "Floating Bubble AI",
+  "description": "Floating Bubble AI Assistant with Liquid Glass UI, AI Chat, Auto Kerjakan OCR, Crop Area Scan, Translator, Gallery, Browser, and Bubble Customization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
